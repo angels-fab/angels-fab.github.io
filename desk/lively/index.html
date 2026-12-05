@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>ANGELS 바탕화면</title>
+<!--
+  Lively 바탕화면 묶음의 껍데기 v2(2026-12-02 — 위젯 여러 개). 설정 '바탕화면 위젯 [받기]'가 이 파일을 읽어
+  PORTAL(포털 주소) · KEY(이 PC 열쇠) 자리를 채우고 LivelyInfo.json · LivelyProperties.json · photos/ 와 함께 zip 으로 내려준다.
+  하는 일: ① 바탕(사진 = Lively '사용자 지정'에서 고른 것 / 검정 / 색 — 무엇을 깔지는 판이 알려 준다)
+          ② 유리 판 — 판이 알려 준 자리에 뒤 흐림 네모를 그린다(판은 iframe 이라 바깥 사진을 흐릴 수 없다)
+          ③ 포털의 /desk/ 판을 화면 가득 띄운다 — 판이 '켜졌다'고 답하지 않으면(인터넷이 늦게 붙은 PC) 15초 → 30초 → … 5분 간격으로 다시 연다
+  위젯 내용 · 모양 · 자리는 포털 쪽 public/desk/ 가 정한다 — 이 껍데기는 되도록 고치지 않는다(고치면 PC 마다 다시 받아야 한다).
+-->
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
+  #bg { position: fixed; inset: 0; background: #000 center / cover no-repeat; }
+  #glass { position: fixed; inset: 0; pointer-events: none; }
+  #glass i { position: absolute; box-sizing: border-box; display: block; }
+  #panel { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: transparent; }
+</style>
+</head>
+<body>
+<div id="bg"></div>
+<div id="glass"></div>
+<iframe id="panel" title="ANGELS 위젯" allowtransparency="true"></iframe>
+<script>
+  var PORTAL = '__PORTAL__';
+  var KEY = '__KEY__';
+  var bg = document.getElementById('bg'), glass = document.getElementById('glass'), frame = document.getElementById('panel');
+  var photo = '', mode = 'photo', color = '#000000', alive = false, tries = 0, timer = null;
+
+  function paintBg() {
+    var usePhoto = mode === 'photo' && photo;
+    bg.style.backgroundImage = usePhoto ? 'url("' + encodeURI(photo) + '")' : 'none';
+    bg.style.backgroundColor = mode === 'color' && /^#[0-9a-f]{6}$/i.test(color) ? color : '#000';
+  }
+  function paintGlass(rects, css) {
+    glass.textContent = '';
+    (rects || []).forEach(function (r) {
+      var el = document.createElement('i');
+      el.style.left = (+r.x || 0) + 'px'; el.style.top = (+r.y || 0) + 'px';
+      el.style.width = (+r.w || 0) + 'px'; el.style.height = (+r.h || 0) + 'px';
+      el.style.background = css.background || '';
+      el.style.border = css.border || '';
+      el.style.borderRadius = css.borderRadius || '';
+      el.style.webkitBackdropFilter = css.backdropFilter || '';
+      el.style.backdropFilter = css.backdropFilter || '';
+      glass.appendChild(el);
+    });
+  }
+  /* 판 열기 — 답이 없으면 다시(15초, 30초, 1분, 2분, 4분, 그 뒤 5분마다) */
+  function openPanel() {
+    alive = false;
+    frame.src = PORTAL + '/desk/index.html?s=' + Date.now() + '#k=' + encodeURIComponent(KEY);
+    clearTimeout(timer);
+    timer = setTimeout(function () { if (!alive) { tries++; openPanel(); } }, Math.min(300000, 15000 * Math.pow(2, Math.min(tries, 5))));
+  }
+  function hello() { try { frame.contentWindow.postMessage({ desk: 'shell', v: 2 }, PORTAL); } catch (e) {} }
+
+  window.addEventListener('message', function (ev) {
+    if (ev.origin !== PORTAL || ev.source !== frame.contentWindow || !ev.data) return;
+    var m = ev.data;
+    if (m.desk === 'ready') { alive = true; tries = 0; clearTimeout(timer); hello(); }
+    else if (m.desk === 'bg') { mode = String(m.mode || 'photo'); color = String(m.color || ''); paintBg(); }
+    else if (m.desk === 'glass') paintGlass(m.rects, m.css || {});
+  });
+  frame.addEventListener('load', hello);
+  window.addEventListener('online', function () { if (!alive) { tries = 0; openPanel(); } });
+
+  // Lively 가 '사용자 지정'의 값을 넘겨준다 — photo 는 'photos\\사진.jpg' 같은 묶음 안 상대 경로(없으면 null)
+  function livelyPropertyListener(name, val) {
+    if (name !== 'photo') return;
+    photo = String(val || '').replace(/\\/g, '/');
+    paintBg();
+  }
+
+  paintBg();
+  openPanel();
+</script>
+</body>
+</html>

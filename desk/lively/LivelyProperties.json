@@ -1,0 +1,9 @@
+{
+  "photo": {
+    "type": "folderDropdown",
+    "value": null,
+    "text": "바탕화면 사진",
+    "filter": "*.jpg|*.jpeg|*.png|*.webp|*.bmp",
+    "folder": "photos"
+  }
+}

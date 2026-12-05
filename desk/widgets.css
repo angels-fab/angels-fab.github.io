@@ -1,0 +1,250 @@
+/*
+  바탕화면 위젯 모양(2026-12-02, 시안 v3) — 바탕화면 판(index.html)과 꾸미기 화면(edit.html)이 같이 쓴다. 그리는 코드는 widgets.js.
+  .dk = 위젯이 놓이는 바탕(화면 한 장). data-theme = 유리 · 어두운 판 · 밝은 판 · 테두리만 · 글자만, 값은 CSS 변수(--a 판 진하기 · --blur · --fs · --r · --ac).
+  .dk.by-shell = Lively 묶음 안 — 유리 판(뒤 흐림)은 묶음 껍데기가 사진 위에 직접 그린다(iframe 안에서는 바깥 사진을 흐릴 수 없다).
+*/
+.ms { font-family: 'Material Symbols Rounded'; font-weight: 400; font-style: normal; line-height: 1; letter-spacing: normal; text-transform: none; white-space: nowrap; direction: ltr; font-feature-settings: 'liga'; display: inline-block; }
+/* 아이콘 글꼴을 못 받았으면 낱말(calendar_month)이 그대로 보인다 — 받을 때까지 숨긴다 */
+.dk:not(.icons-ok) .ms { visibility: hidden; }
+.ms > .ic { display: block; width: 1em; height: 1em; } /* 위젯 아이콘 = 포털과 같은 그림(widgets.js ICON) */
+
+.w { position: absolute; box-sizing: border-box; font-size: calc(14px * var(--fs, 1)); line-height: 1.4; padding: 1.1em 1.25em 1.05em; border-radius: var(--r, 14px); cursor: default; user-select: none;
+     --fg: #eef1f6; --fg2: rgba(238, 241, 246, .74); --fg3: rgba(238, 241, 246, .5); --ln: rgba(255, 255, 255, .1); --ch: rgba(255, 255, 255, .09); color: var(--fg); }
+.w * { box-sizing: border-box; }
+.w a { color: inherit; text-decoration: none; }
+.dk.edit .w { cursor: grab; touch-action: none; }
+.dk.edit .w.drag { cursor: grabbing; z-index: 5; }
+/* 고른 위젯 — 위젯에서 띄운 얇은 테두리 + 손잡이 여덟(아래 '끝 잡고 크기 바꾸기') */
+.dk.edit .w.sel { outline: calc(1px * var(--hz, 1)) solid rgba(255, 255, 255, .5); outline-offset: calc(5px * var(--hz, 1)); transition: outline-color .15s ease; }
+.dk[data-theme=glass] .w { background: rgba(10, 14, 22, var(--a)); -webkit-backdrop-filter: blur(var(--blur)) saturate(1.2); backdrop-filter: blur(var(--blur)) saturate(1.2); border: 1px solid rgba(255, 255, 255, .12); }
+.dk.by-shell[data-theme=glass] .w { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; border-color: transparent; }
+.dk[data-theme=dark] .w { background: rgba(22, 25, 32, var(--a)); border: 1px solid rgba(255, 255, 255, .08); }
+.dk[data-theme=light] .w { background: rgba(255, 255, 255, var(--a)); border: 1px solid rgba(0, 0, 0, .06); --fg: #171a20; --fg2: rgba(23, 26, 32, .7); --fg3: rgba(23, 26, 32, .48); --ln: rgba(0, 0, 0, .1); --ch: rgba(0, 0, 0, .06); }
+.dk.edit[data-theme=light] .w.sel { outline-color: rgba(255, 255, 255, .7); }
+.dk[data-theme=line] .w { background: transparent; border: 1px solid rgba(255, 255, 255, .38); text-shadow: 0 1px 3px rgba(0, 0, 0, .6); }
+.dk[data-theme=bare] .w { background: transparent; border: 1px solid transparent; text-shadow: 0 1px 4px rgba(0, 0, 0, .75); }
+
+.hd { display: flex; align-items: center; gap: .5em; font-weight: 600; font-size: .96em; color: var(--fg2); margin-bottom: .7em; }
+.hd .ms { font-size: 1.32em; color: var(--ac); }
+.hd .cnt { margin-left: auto; font-weight: 500; color: var(--fg3); font-size: .88em; white-space: nowrap; }
+.hd .go { margin-left: auto; font-size: 1.1em; color: var(--fg3); }
+.hd .cnt + .go { margin-left: .5em; }
+/* 새 일정(업무일정 제목 줄) — 포털의 새 일정 창을 연다 */
+.hd .add { margin: -.2em 0 -.2em auto; display: inline-grid; place-items: center; width: 1.45em; height: 1.45em; border-radius: 50%; font-size: 1.05em; background: var(--ch); color: var(--fg2); }
+.hd .cnt + .add { margin-left: .6em; }
+.hd .add + .go { margin-left: .45em; }
+.hd a.go, .hd a.add, .hd [data-rk], a.sbtn, .tags a { cursor: pointer; }
+.hd a.go:hover, a.sbtn:hover .go { color: var(--fg); }
+.hd a.add:hover, .hd [data-rk]:hover, .hd .add.open { color: var(--fg); box-shadow: inset 0 0 0 1px var(--fg3); }
+.day { font-size: .86em; color: var(--fg3); margin: .7em 0 .3em; }
+.hd + .day, .big + .day, .li > .grp:first-child > .day, .bd > .grp:first-child > .day { margin-top: 0; }
+.ev { display: grid; grid-template-columns: var(--tc, 3.4em) minmax(0, 1fr); gap: .6em; align-items: center; padding: .22em 0; }
+.ev .t { font-size: .94em; font-variant-numeric: tabular-nums; color: var(--fg2); white-space: nowrap; }
+.chip { display: flex; align-items: center; gap: .5em; padding: .4em .7em; border-radius: .55em; min-width: 0; background: color-mix(in srgb, var(--k) 24%, transparent); color: color-mix(in srgb, var(--k) 30%, var(--fg)); }
+.chip b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip i { font-style: normal; font-size: .84em; opacity: .75; margin-left: auto; white-space: nowrap; max-width: 45%; overflow: hidden; text-overflow: ellipsis; }
+.ev.now .t { color: var(--fg); font-weight: 700; }
+.ev.past { opacity: .45; }
+.k-meeting { --k: #4f8cff; } .k-work { --k: #2dbeb4; } .k-edu { --k: #34c77b; } .k-trip { --k: #f5a623; } .k-leave { --k: #ec6e96; } .k-etc { --k: #9aa3b2; } .k-mask { --k: #9aa3b2; }
+.none { font-size: .94em; color: var(--fg3); padding: .3em 0; }
+.more { font-size: .86em; color: var(--fg3); padding-top: .35em; }
+.more .ms { font-size: 1.2em; vertical-align: -.2em; margin-right: .3em; }
+.hr { height: 1px; background: var(--ln); margin: .8em 0 .6em; }
+.big { display: flex; align-items: baseline; gap: .5em; margin-bottom: .6em; }
+.big b { font-size: 2.7em; font-weight: 700; letter-spacing: -.02em; line-height: 1; }
+.big span { color: var(--fg2); }
+.ws { display: grid; grid-template-columns: repeat(7, 1fr); margin-bottom: .7em; }
+.wd { text-align: center; }
+.wd span { display: block; font-size: .82em; color: var(--fg3); margin-bottom: .2em; }
+.wd b, .mc b { display: inline-grid; place-items: center; width: 1.75em; height: 1.75em; border-radius: 50%; font-weight: 500; font-variant-numeric: tabular-nums; }
+.wd.on b, .mc.on b { background: var(--ac); color: var(--onac, #0c1016); font-weight: 700; text-shadow: none; }
+.sun span, .sun b { color: color-mix(in srgb, #ff6b6b 62%, var(--fg)); }
+.wd i, .mc i { display: flex; justify-content: center; gap: .2em; height: .42em; margin-top: .15em; }
+.wd i u, .mc i u { width: .38em; height: .38em; border-radius: 50%; background: var(--k); }
+.mt { font-size: 1.05em; font-weight: 600; margin-bottom: .5em; }
+.mg { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .1em; }
+.mh { font-size: .82em; color: var(--fg3); text-align: center; padding-bottom: .3em; }
+.mc { text-align: center; font-size: .9em; min-height: 2.5em; }
+.w:not(.fh).sz-m .mc { min-height: 2.8em; }
+.mg.nm .mc { text-align: left; }
+.w:not(.fh) .mg.nm .mc { min-height: 4.5em; }
+.mw { display: contents; } /* 월간 한 주 — 높이가 모자라면 주 단위로 접는다(fit) */
+.mc.old b { color: var(--fg3); }
+/* 일정이 있는 날 칸 · 일정 줄 — 누르면 그날 일정이 뜬다(바탕화면 판만. 꾸미기 화면은 끌어 옮기는 곳이라 그대로) */
+.mc[data-d], .wd[data-d] { border-radius: .5em; }
+.dk:not(.edit) [data-d] { cursor: pointer; }
+.dk:not(.edit) .mc[data-d]:hover, .dk:not(.edit) .wd[data-d]:hover, .mc.open, .wd.open { background: var(--ch); }
+.dk:not(.edit) .ev[data-d]:hover .chip, .ev.open .chip { background: color-mix(in srgb, var(--k) 38%, transparent); }
+.mc em { display: block; font-style: normal; font-size: .84em; margin: .1em .1em 0; padding: .08em .35em; border-radius: .35em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: color-mix(in srgb, var(--k) 24%, transparent); color: color-mix(in srgb, var(--k) 30%, var(--fg)); }
+.mc s { text-decoration: none; font-size: .8em; color: var(--fg3); margin-left: .4em; }
+.wk { display: flex; align-items: center; gap: .8em; padding: .38em 0; }
+.wk > div { flex: 1; min-width: 0; }
+.wk b { display: block; font-weight: 500; font-size: 1.04em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wk span { display: block; font-size: .86em; color: var(--fg3); margin-top: .1em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wk.one { padding: .26em 0; }
+.wk.one b { font-size: 1em; }
+.wk .dd, .dd { flex: none; display: inline-block; margin-top: 0; font-size: .86em; font-weight: 600; padding: .28em .6em; border-radius: .45em; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: visible; background: color-mix(in srgb, var(--k) 24%, transparent); color: color-mix(in srgb, var(--k) 30%, var(--fg)); text-shadow: none; }
+.dd.hot { --k: #ff5a5a; } .dd.warm { --k: #f5a623; } .dd.cool { --k: #9aa3b2; } .dd.good { --k: #34c77b; }
+.wk b em { font-style: normal; font-weight: 400; color: var(--fg3); margin-right: .4em; }
+/* 승인 프로그램 로고(IP 현황) — 글 한 줄 높이에 맞춘 칸 · 그림이 없으면 첫 글자 칸 */
+.lgs .lg { display: inline-block; width: 1.25em; height: 1.25em; margin-right: .3em; vertical-align: -.27em; border-radius: .25em; object-fit: contain; }
+.lgs i.lg { font-style: normal; font-size: .78em; width: 1.6em; height: 1.6em; line-height: 1.6em; vertical-align: -.35em; text-align: center; font-weight: 700; color: var(--fg3); background: color-mix(in srgb, var(--fg) 14%, transparent); }
+.nums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5em; margin-bottom: .35em; }
+.dk:not(.edit) .nums [data-ipk] { cursor: pointer; }
+.dk:not(.edit) .nums [data-ipk]:hover, .nums .open { box-shadow: inset 0 0 0 1px var(--fg3); }
+.nums > div { background: var(--ch); border-radius: .7em; padding: .6em .7em; }
+.nums b { display: block; font-size: 1.9em; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.nums span { display: block; font-size: .84em; line-height: 1.25; color: var(--fg3); word-break: keep-all; }
+.nums .bad b { color: color-mix(in srgb, #ff5a5a 72%, var(--fg)); }
+.nums .ok b { color: color-mix(in srgb, #34c77b 72%, var(--fg)); }
+.st { display: grid; grid-template-columns: 5.9em minmax(0, 1fr) 1.6em; align-items: center; gap: .6em; padding: .24em 0; font-size: .96em; }
+.st > span { color: var(--fg2); white-space: nowrap; }
+.st > i { height: .5em; border-radius: .25em; background: var(--ch); overflow: hidden; }
+.st > i u { display: block; height: 100%; border-radius: .25em; background: var(--ac); }
+.st > b { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.st.zero > b, .st.zero > span { color: var(--fg3); }
+.sbtn { display: flex; align-items: center; gap: .5em; padding: .62em .8em; border-radius: .7em; background: var(--ch); border: 1px solid var(--ln); color: var(--fg2); }
+.w a.sbtn { color: var(--fg2); }
+.sbtn b { font-weight: 500; }
+.sbtn .ms { font-size: 1.3em; }
+.sbtn .go { margin-left: auto; font-size: 1.05em; color: var(--fg3); }
+.tags { display: flex; gap: .4em; margin-top: .6em; flex-wrap: wrap; }
+.tags:first-child { margin-top: 0; }
+.dk:not(.edit) .tags [data-rq] { cursor: pointer; }
+.dk:not(.edit) .tags [data-rq]:hover, .tags .open { color: var(--fg); box-shadow: inset 0 0 0 1px var(--fg3); }
+.tags a, .tags span { font-size: .86em; padding: .26em .7em; border-radius: 1em; background: var(--ch); color: var(--fg2); }
+.w .tags a { color: var(--fg2); }
+.tags a:hover { color: var(--fg); }
+.msg { font-size: 1.02em; line-height: 1.6; color: var(--fg2); }
+
+/* ── 크기(2026-12-03 사용자 '높이 · 너비 개별 조절 · 크기 조합별 내용 배치') — 그리는 규칙은 widgets.js boxOf · fit ──
+   fh = 높이를 정한 위젯: 판 높이 고정, 본문(.bd)은 남는 높이만큼 — 넘치는 줄(.fx)은 fit 이 감춘다(.gone) */
+.w.fh { display: flex; flex-direction: column; }
+.w.fh > .hd { flex: none; }
+.w.fh > .bd { flex: 1 1 auto; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+.w.fh > .bd > * { flex: none; }
+.gone { display: none !important; }
+.lst > .more:empty { display: none; }
+/* 아주 넓게 — 목록 두 단(위에서 아래로 채운 뒤 오른쪽 단) */
+.lst.c2 > .li { columns: 2; column-gap: 1.8em; }
+.lst.c2 .fx { break-inside: avoid; }
+.lst.c2 .day { break-after: avoid; }
+.w.fh > .bd > .lst.c2 { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+.w.fh > .bd > .lst.c2 > .li { flex: 1 1 0; min-height: 0; }
+.w.fh > .bd > .lst.c2 > .more { flex: none; }
+/* 월간 — 높이를 정하면 주마다 남는 높이를 나눠 갖는다(모자라면 fit 이 지난 주부터 접음) */
+.w.fh .mg { flex: 1 1 0; min-height: 0; grid-template-rows: auto; grid-auto-rows: minmax(2.15em, 1fr); }
+.w.fh .mc { min-height: 0; overflow: hidden; }
+.w.fh .grp.up { flex: none; }
+/* 가로로 긴 모양(land) — 왼쪽에 날짜 · 숫자 · 달력 · 막대를 세우고 오른쪽에 목록. 판 높이를 그대로 나눠 갖는다(한 줄 = 본문 높이) —
+   넘치는 줄은 칸 밖으로 삐져나와 fit 이 덜어 낸다(그래서 칸마다 overflow 는 건드리지 않는다) */
+.td.land, .sm.land, .ipw.land, .mo.land, .eqw.land { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 0 1.5em; align-items: stretch; }
+.w.fh > .bd > .land { flex: 1 1 0; min-height: 0; }
+.land > * { min-width: 0; min-height: 0; }
+.td.land .big { flex-direction: column; align-items: flex-start; gap: .3em; margin: 0; padding-right: .2em; }
+.td.land .big b { font-size: 3.3em; }
+.hs-m .td.land .big b { font-size: 4.3em; }
+.hs-l .td.land .big b { font-size: 5.2em; }
+.td.land .big span { font-size: .92em; white-space: nowrap; }
+.td.land .tdl > .grp:first-child > .day { margin-top: 0; }
+/* 숫자 셋 — 세로로 세워 판 높이를 셋이 나눠 갖는다. 높이가 넉넉하면 숫자가 커지고(보통), 더 넉넉하면 숫자 아래 이름(높게) */
+.sm.land .nums, .ipw.land .nums { grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(0, 1fr); gap: .35em; margin: 0; min-width: 8em; }
+.sz-l .land > .nums { min-width: 9.5em; }
+.sz-xl .land > .nums { min-width: 11em; }
+.sm.land .nums > div, .ipw.land .nums > div { display: flex; flex-wrap: wrap; align-items: baseline; align-content: center; gap: 0 .55em; padding: .1em .85em; }
+.sm.land .nums b, .ipw.land .nums b { font-size: 1.45em; }
+.sm.land .nums span, .ipw.land .nums span { white-space: nowrap; }
+.hs-m .land > .nums b { font-size: 2.15em; }
+.hs-m .land > .nums span { font-size: .92em; }
+.hs-l .land > .nums > div { flex-direction: column; flex-wrap: nowrap; align-items: flex-start; justify-content: center; gap: .15em; padding: .1em 1.1em; }
+.hs-l .land > .nums b { font-size: 3em; }
+.hs-l .land > .nums span { font-size: 1em; }
+/* 높이를 정한 세로 모양 — 숫자 칸이 높이 단계만큼 커진다 */
+.w.fh.hs-l .bd > .nums b, .w.fh.hs-l .sm:not(.land) > .nums b { font-size: 2.3em; }
+.w.fh.hs-xl .bd > .nums b, .w.fh.hs-xl .sm:not(.land) > .nums b { font-size: 2.8em; }
+.w.fh.hs-l .bd > .nums > div, .w.fh.hs-l .sm:not(.land) > .nums > div { padding: .8em .9em; }
+.w.fh.hs-xl .bd > .nums > div, .w.fh.hs-xl .sm:not(.land) > .nums > div { padding: 1.1em 1em; }
+/* IP 자리 칸(.lst.sg) — 자리 하나하나(점 색 = 연결 초록 · 끊김 빨강 · 잠금 빈 고리). 단 수 --sc 는 너비마다, fit 이 안 넘치는 한 줄여 줄을 늘린다. 줄 높이는 남는 만큼(2em ~ 3em) */
+.w { --sc: 2; }
+.w.sz-l { --sc: 3; }
+.w.sz-xl { --sc: 4; }
+.w.sz-l .land { --sc: 2; }
+.w.sz-xl .land { --sc: 3; }
+.lst.sg { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; }
+.w.fh > .bd > .lst.sg { flex: 0 1 auto; min-height: 0; margin-top: .25em; }
+.lst.sg > .li { flex: 0 1 auto; min-height: 0; display: grid; grid-template-columns: repeat(var(--sc), minmax(0, 1fr)); grid-auto-rows: minmax(2em, 3em); gap: .3em .4em; }
+.lst.sg > .more { flex: none; }
+.se { display: flex; align-items: center; gap: .45em; min-width: 0; padding: 0 .7em; border-radius: .55em; background: var(--ch); font-size: .93em; }
+.se u { flex: none; width: .5em; height: .5em; border-radius: 50%; background: var(--k); text-decoration: none; }
+.se em { flex: none; font-style: normal; color: var(--fg3); font-variant-numeric: tabular-nums; }
+.se b { flex: 0 1 auto; min-width: 0; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.se i { flex: 0 1 auto; min-width: 0; margin-left: auto; padding-left: .4em; font-style: normal; font-size: .9em; color: var(--fg3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.se.s-on { --k: #34c77b; }
+.se.s-off { --k: #ff5a5a; background: color-mix(in srgb, #ff5a5a 17%, transparent); }
+.se.s-off i { flex: none; color: color-mix(in srgb, #ff5a5a 72%, var(--fg)); font-weight: 600; }
+.se.s-lock u { background: transparent; box-shadow: inset 0 0 0 1.5px var(--fg3); }
+/* 바닥 줄(다음 재승인 · 마지막 확인) — 판 바닥에 붙는다 */
+.ipr { display: flex; flex-direction: column; }
+.ipr > * { flex: none; }
+.ipr > .lst.sg { flex: 0 1 auto; }
+.ft { margin-top: auto; display: grid; grid-template-columns: minmax(0, 1fr); column-gap: 1.6em; }
+.lst.sg + .ft { padding-top: .35em; }
+.sz-xl .ft, .sz-l .bd > .ft { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* 월간 가로 — 달력 왼쪽 · 다가오는 일정 오른쪽 */
+.mo.land { grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); gap: 0 1.7em; }
+.mol { display: flex; flex-direction: column; }
+.mol > .mt { flex: none; }
+.hs-s .mol > .mt { display: none; }
+/* 장비 단계 가로 — 막대 왼쪽(줄이 판 높이를 나눠 갖는다) · 다가오는 일정 오른쪽 */
+.eqw.land { grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 0 1.8em; }
+.eqw.land > div:first-child { display: flex; flex-direction: column; }
+.eqw.land > div:first-child > .st { flex: 1 1 auto; }
+.eqw.land > div:first-child > .more { flex: none; }
+/* 세로 모양도 높이를 정하면 막대 줄이 남는 높이를 나눠 갖는다(줄마다 3.1em 까지) */
+.w.fh > .bd > .st { flex: 1 1 auto; max-height: 3.1em; }
+/* 원내 규정 주제 칸(.tags.tl) — 주제만 보는 보기에서 높이를 정하면 주제 단추가 판을 나눠 채운다(단 수 --tn 은 widgets.js) */
+.w.fh > .bd > .tags.tl { flex: 1 1 0; min-height: 0; display: grid; grid-template-columns: repeat(var(--tn, 2), minmax(0, 1fr)); grid-auto-rows: minmax(2em, 1fr); gap: .45em; margin-top: 0; }
+.tags.tl span { display: grid; place-items: center; padding: .2em .5em; border-radius: .8em; font-size: 1em; font-weight: 500; text-align: center; overflow: hidden; }
+.hs-l .tags.tl span { font-size: 1.12em; }
+.hs-xl .tags.tl span { font-size: 1.25em; }
+/* 낮고 넓은 장비 단계 — 막대 대신 4×2 칸(판 높이를 두 줄이 나눠 갖는다) */
+.stg.tl { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .4em; }
+.w.fh > .bd > .stg.tl { flex: 1 1 0; min-height: 0; grid-auto-rows: minmax(0, 1fr); }
+.stg.tl .sg { min-width: 0; padding: .42em .6em .45em; border-radius: .6em; background: var(--ch); display: flex; flex-direction: column; justify-content: center; }
+.stg.tl .sg b { display: block; font-size: 1.45em; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.stg.tl .sg span { display: block; font-size: .8em; color: var(--fg2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stg.tl .sg.zero b, .stg.tl .sg.zero span { color: var(--fg3); }
+.stg.tl .sg.zero b { font-weight: 500; }
+.stg.tl + .more { padding-top: .5em; }
+.hs-s .stg.tl .sg { padding: .3em .55em .32em; }
+.hs-s .stg.tl .sg b { font-size: 1.3em; }
+/* 끝 잡고 크기 바꾸기(2026-12-03 사용자 '커서가 잘 안 바뀐다 · 모서리가 잘 안 잡힌다 · 바꾸다가 놓친다') — Lively 안에서는 커서 모양을 못 바꾼다(바탕화면이 화살표로 되돌린다).
+   그래서 눈에 보이는 것으로: 고른 위젯에 손잡이 여덟(.hdl), 마우스가 잡히는 띠에 들어오면 테두리 · 그 손잡이가 강조색으로(data-rz),
+   끄는 동안 마우스를 따라오는 네모(.rzo) + 지금 크기 이름(.rzt).
+   --hz = 꾸미기 화면처럼 줄여 그린 곳에서 손잡이를 그만큼 키우는 값 */
+/* 손잡이(.hdl — 고른 위젯에만 render 가 붙인다): 네 귀퉁이 = 테두리 모서리를 따라 휜 꺾쇠, 네 변 가운데 = 짧은 막대. 흰색에 옅은 그림자(밝은 사진 위에서도 보이게).
+   잡히는 띠에 마우스가 오면 테두리가 강조색으로 물들고 그 손잡이만 강조색으로 굵어진다(data-rz — 2026-12-04 사용자 '늘리고 줄이는 호버 효과가 더 세련됐으면' · 예전 = 흰 점 여덟 + 변 전체 굵은 강조색 띠) */
+.dk.edit .w.sel[data-rz], .dk.edit[data-theme=light] .w.sel[data-rz] { outline-color: color-mix(in srgb, var(--ac) 85%, transparent); }
+.w > .hdl { --u: var(--hz, 1); --t: calc(3px * var(--u)); --o: calc(-7px * var(--u) - 1px); position: absolute; z-index: 3; box-sizing: border-box; pointer-events: none; border: 0 solid rgba(255, 255, 255, .92);
+  filter: drop-shadow(0 0 calc(1px * var(--u)) rgba(0, 0, 0, .55)) drop-shadow(0 1px calc(3px * var(--u)) rgba(0, 0, 0, .35)); transition: border-color .15s ease, background-color .15s ease, transform .15s ease; }
+.w > .hdl.c { --k: max(calc(26px * var(--u)), calc(var(--r, 14px) + 12px * var(--u))); --cr: calc(var(--r, 14px) + 7px * var(--u)); width: var(--k); height: var(--k); }
+.w > .hdl.h-nw { left: var(--o); top: var(--o); border-top-width: var(--t); border-left-width: var(--t); border-top-left-radius: var(--cr); }
+.w > .hdl.h-ne { right: var(--o); top: var(--o); border-top-width: var(--t); border-right-width: var(--t); border-top-right-radius: var(--cr); }
+.w > .hdl.h-sw { left: var(--o); bottom: var(--o); border-bottom-width: var(--t); border-left-width: var(--t); border-bottom-left-radius: var(--cr); }
+.w > .hdl.h-se { right: var(--o); bottom: var(--o); border-bottom-width: var(--t); border-right-width: var(--t); border-bottom-right-radius: var(--cr); }
+.w > .hdl.b { background: rgba(255, 255, 255, .92); border-radius: 99px; }
+.w > .hdl.h-n, .w > .hdl.h-s { left: 50%; width: calc(22px * var(--u)); height: var(--t); margin-left: calc(-11px * var(--u)); }
+.w > .hdl.h-e, .w > .hdl.h-w { top: 50%; height: calc(22px * var(--u)); width: var(--t); margin-top: calc(-11px * var(--u)); }
+.w > .hdl.h-n { top: var(--o); } .w > .hdl.h-s { bottom: var(--o); } .w > .hdl.h-w { left: var(--o); } .w > .hdl.h-e { right: var(--o); }
+.w[data-rz=nw] > .hdl.h-nw, .w[data-rz=ne] > .hdl.h-ne, .w[data-rz=sw] > .hdl.h-sw, .w[data-rz=se] > .hdl.h-se { border-color: var(--ac); }
+.w[data-rz=n] > .hdl.h-n, .w[data-rz=s] > .hdl.h-s { background: var(--ac); transform: scaleX(1.6); }
+.w[data-rz=e] > .hdl.h-e, .w[data-rz=w] > .hdl.h-w { background: var(--ac); transform: scaleY(1.6); }
+/* 끄는 동안 손을 따라오는 네모 — 강조색 얇은 선 + 아주 옅은 칠(위젯은 단계로 붙고 네모는 손을 그대로 따라온다) */
+.rzo { position: absolute; z-index: 6; box-sizing: border-box; border: calc(1.5px * var(--hz, 1)) solid color-mix(in srgb, var(--ac) 85%, transparent); border-radius: var(--r, 14px);
+  background: color-mix(in srgb, var(--ac) 9%, transparent); box-shadow: 0 0 0 calc(1px * var(--hz, 1)) rgba(0, 0, 0, .3); pointer-events: none; }
+.rzo[hidden] { display: none; }
+.w > .rzt { position: absolute; left: 50%; bottom: .8em; transform: translateX(-50%); z-index: 3; padding: .35em .8em; border-radius: .6em; background: rgba(12, 14, 18, .86); color: #fff; font-size: .9em; font-weight: 600; white-space: nowrap; pointer-events: none; text-shadow: none; }
+.dk[data-rzc=ew], .dk[data-rzc=ew] .w { cursor: ew-resize !important; }
+.dk[data-rzc=ns], .dk[data-rzc=ns] .w { cursor: ns-resize !important; }
+.dk[data-rzc=nwse], .dk[data-rzc=nwse] .w { cursor: nwse-resize !important; }
+.dk[data-rzc=nesw], .dk[data-rzc=nesw] .w { cursor: nesw-resize !important; }
