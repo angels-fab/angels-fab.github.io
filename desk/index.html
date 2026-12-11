@@ -1,0 +1,1812 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>ANGELS 바탕화면 위젯</title>
+<!--
+  바탕화면 위젯 판(2026-12-02, 시안 v3 '이대로 구현'). 손으로 쓴 한 장 — 포털 앱(React)과 따로 돈다.
+  Lively 바탕화면 묶음(public/desk/lively/index.html → 설정 '바탕화면 위젯 [받기]'가 열쇠를 넣어 zip 으로 만든다)이
+  이 판을 화면 가득 iframe 으로 띄운다. 판 바탕은 투명이고, 사진 · 바탕색 · 유리 판(뒤 흐림)은 묶음 쪽이 그린다.
+  - 주소 #k=열쇠 — 공개 키로 desk_feed(열쇠, 화면 크기) 를 1분마다 부른다(docs/db/desk-widget.sql · 전 5분 — 2026-12-08 사용자 '1분으로'). 열쇠는 '#' 뒤라 서버 기록에 안 남는다.
+    답 = 그 PC 의 꾸민 값(cfg) + 켜 둔 위젯의 데이터. 꾸미기 화면(포털 /desk-studio)에서 바꾸면 20초 안에 알아채고(desk_tick) 다시 받는다.
+  - 위젯을 그리고 놓는 코드는 widgets.js · widgets.css(꾸미기 화면과 같이 쓴다).
+  - 묶음과 주고받는 말: 판 → {desk:'ready'} / 묶음 → {desk:'shell', v:2} / 판 → {desk:'bg', mode, color} · {desk:'glass', rects, css}
+    옛 묶음(v1, 유리 판 하나짜리)은 {desk:'avail'} 만 보낸다 → '다시 받아 주세요' 안내.
+  - 따로 열면(iframe 아님) 어두운 바탕 위에 그대로 그려 보여 준다(확인용 — 화면 크기는 기록하지 않는다).
+  - 10분마다 이 파일들이 바뀌었는지 보고, 바뀌었으면 스스로 새로 연다(설정 창을 쓰는 중이면 닫고 나서) — 포털을 배포하면 켜져 있는 위젯도 따라온다.
+  - 다른 창을 쓰다 위젯을 누르면 Lively 가 누름은 안 넘기고 뗌만 넘긴다 → 누름 없이 온 뗌을 한 번 누른 것으로 친다(아래 '첫 클릭').
+  - 바탕화면에서 바로 조절(2026-12-03 사용자 '바탕화면에 떠 있으니 거기서 바로') — 위젯에 마우스를 올리면 모서리에 톱니, 누르면 옆에 조절 창.
+    조절 중에만 위젯을 끌어 옮길 수 있다(바탕화면은 자주 누르는 곳). 바꾼 값은 desk_cfg_put(열쇠, 값)으로 그 PC 것만 저장 — 꾸미기 화면과 같은 값이다.
+    Lively 는 휠을 못 넘긴다 → 조절 창은 누르는 단추로 한 화면에 다 들어가야 한다. 창은 꾸미기 화면과 같은 것(widgets.js panel · tune — 2026-12-07 사용자 '두 설정 어디서나 같은 감각')이고,
+    규정 주제 · PC 이름은 여기서도 친다(아래 '글자 치기' — 글쇠가 안 오는 PC 는 추천 주제를 누른다). 다른 PC 의 설정 가져오기만 꾸미기 화면에.
+    마우스는 눌림 · 움직임 · 뗌만 믿는다(Lively 가 넘기는 움직임에는 '누른 채'라는 표시가 없다 — ev.buttons 를 보지 않는다).
+    설정 창은 바탕화면에 그린다. 톱니를 한 번 더 누르면 닫힌다. 다른 창에 가렸으면 설정 창 머리 줄의 '맨 앞 창으로' — 진짜 창으로 바뀐다(panel.html, 아래 '설정을 진짜 창으로').
+    설정 창은 하나(2026-12-03 사용자 '위젯마다 따로 열게 돼 있다 → 하나의 설정창에서') — 어느 위젯의 톱니를 눌러도 같은 창: 왼쪽 = 위젯마다 한 줄(스위치 = 보이기/숨기기) + 모양 · 배치, 오른쪽 = 고른 것의 설정.
+  - Lively 안에서는 손가락 커서를 쓰지 않는다(바탕화면이 화살표로 되돌려 놓아 깜빡인다). 달력 위젯은 날짜 칸(월간 · 주간) · 일정 줄을 누르면 그날 일정이 옆에 뜬다(칸에서 잘린 제목 · '+n').
+  - 설정 창의 '배치'·'디자인'·'모서리'는 고르는 단추마다 작은 미리보기(2026-12-03 사용자 '적용하면 어떻게 보일지') — 배치는 지금 켜 둔 위젯 크기로 실제 배치 규칙(DeskW.arrange)을 돌려 그린다.
+    불투명도 · 배경 흐림은 끄는 손잡이 대신 누르는 칸 — Lively 에서 누른 채 끌면 바탕화면이 선택 네모를 같이 그린다(위젯 끌어 옮기기도 같은 까닭으로 그려진다 — 판이 막을 수 없음).
+  - Lively 의 작은 미리보기('편집' 창 등)에서는 그 PC 화면 크기로 그린 뒤 통째로 줄여 보여 준다(위젯이 겹쳐 쌓이지 않게) — 화면 크기 기록 · 톱니는 없다.
+  - 글자 치기(2026-12-03 사용자 '타이핑 할 수 있는 길을 찾아줘') — Lively 는 기본 설정(배경화면 입력 = 마우스)에서 글쇠를 하나도 넘기지 않는다.
+    규정 찾기 카드는 그 PC 의 Lively 설정을 따라 한 가지만 보인다(2026-12-04 사용자 '키보드면 커서 깜빡이는 창, 마우스면 마우스 클릭 — 심플하게'):
+    마우스 = 초성 단추 · 키보드 = 커서(넘어오는 글쇠는 입력기를 안 거친 영문 자리값이라 판이 두벌식으로 직접 짓는다 — widgets.js hanKey · hanJoin). 아래 '글자 치기' 참고.
+    (12/3 에 낸 '작은 입력 창'(키보드 아이콘 → type.html 진짜 창)은 12/4 사용자 '또 다른 키보드 창이 뜨는 게 마음에 안 든다'로 걷었다 — 여는 법은 HANDOFF 11차 줄)
+  이 파일들을 고쳐 배포하면 모든 PC 의 바탕화면이 바뀐다 — 묶음(zip)은 다시 받을 필요 없다.
+-->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,300..500,0..1,0&icon_names=add,arrow_back,backspace,check,chevron_left,chevron_right,close,cloud_off,computer,content_copy,dashboard,desktop_windows,drag_indicator,keyboard_arrow_down,keyboard_arrow_up,open_in_new,open_with,palette,search,settings&display=block">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
+  body { font-family: 'Pretendard Variable', Pretendard, 'Malgun Gothic', sans-serif; -webkit-font-smoothing: antialiased; }
+  #dk { position: fixed; inset: 0; overflow: hidden; }
+  body.solo #dk { background: #000; }
+  body.solo #dk.bg-photo { background: linear-gradient(160deg, #1d2a44, #0d1424); }
+  /* 옛 묶음 — 440px 유리 판 안에 안내만 */
+  #old { display: none; padding: 22px 24px; color: #e9edf4; font-size: 14.5px; line-height: 1.6; }
+  body.legacy #old { display: block; }
+  /* 열쇠 없음 · 끊김 안내의 '포털 설정' 링크 — 나중에 실리는 widgets.css 의 .w a { text-decoration: none } 보다 세게 (2026-12-04 고도화) */
+  .w .msg a { text-decoration: underline; text-underline-offset: .2em; }
+  body.legacy #dk { display: none; }
+
+  /* Lively 안에서는 손가락 모양을 쓰지 않는다 — 바탕화면(탐색기)이 화살표로 되돌려 놓아, 단추 위에서 움직일 때마다 손가락 ↔ 화살표로 깜빡인다(2026-12-03 사용자 확인) */
+  .dk.by-shell, .dk.by-shell * { cursor: default !important; }
+
+  /* ── 바탕화면에서 바로 조절 ── 톱니는 제목 줄 오른쪽 끝에 늘 보인다(모양 = widgets.css '.hd .tn-gear' · 그리는 곳 = widgets.js render).
+     아래는 제목 줄이 없는 위젯(제목 줄 끔 · 검색만)의 톱니 · 옮기기 — 올렸을 때 위 가장자리에 걸쳐 뜬다. 꼭짓점에서 안쪽으로 들이고(2026-12-08 사용자
+     '꼭지점에 있어서 누르기 쉽지않다 · 까딱하면 바탕화면으로 나가 다시 사라진다') 둘레를 넉넉히 잡는다(::before — 조금 빗나가도 눌리고, 위젯에 올린 것으로 쳐서 안 사라진다).
+     .w > 를 붙여야 한다 — 나중에 실리는 widgets.css 의 .ms { display: inline-block } 에 지면 톱니가 동그라미 가운데에 안 선다 */
+  .w > .tn-gear, .w > .tn-off { position: absolute; top: -.75em; right: calc(.55em + var(--n) * 1.9em); width: 1.62em; height: 1.62em; border-radius: 50%; display: grid; place-items: center; font-size: 1.15em; line-height: 1; cursor: pointer; z-index: 4;
+                  color: #d5d9e0; background: rgba(22, 25, 32, .94); border: 1px solid rgba(255, 255, 255, .16); text-shadow: none; opacity: 0; transition: opacity var(--mo); }
+  .w:hover > .tn-gear, .w:hover > .tn-off { opacity: 1; }
+  .w > .tn-gear::before, .w > .tn-off::before, .w > .tn-mv::before { content: ""; position: absolute; inset: -.55em -.14em; border-radius: 50%; }
+  .w > .tn-off::before, .w > .tn-gear:not(:has(+ .tn-off))::before { right: -.55em; }
+  /* 닫기는 아래로 넓히지 않는다 — 위젯 안 오른쪽 위를 누르다 닫히지 않게 */
+  .w > .tn-off::before { bottom: -.14em; }
+  .w > .tn-mv::before { left: -.55em; }
+  .dk.edit .w.drag > .tn-gear, .dk.edit .w.drag > .tn-off, .dk.edit .w.drag > .tn-mv { display: none; }
+  /* 옮기기 단추 — 톱니 왼쪽에 같은 모양으로 */
+  .w > .tn-mv { position: absolute; top: -.75em; right: calc(.55em + var(--n) * 1.9em); width: 1.62em; height: 1.62em; border-radius: 50%; display: grid; place-items: center; font-size: 1.15em; line-height: 1; cursor: pointer; z-index: 4;
+                color: #d5d9e0; background: rgba(22, 25, 32, .94); border: 1px solid rgba(255, 255, 255, .16); text-shadow: none; opacity: 0; transition: opacity var(--mo); }
+  .w:hover > .tn-mv { opacity: 1; }
+  /* 제목 줄을 끈 위젯의 포털 열기 · 새 일정/새 업무 · 규정 찾기(.tn-c — 그리는 곳 = widgets.js render) — 옮기기 왼쪽에 같은 모양으로 뜬다. 자리는 오른쪽 끝에서 --n 째(한 칸 1.9em)
+     (2026-12-09 사용자 '제목줄을 끄면 바로가기버튼과 새일정/새업무 버튼이 사라져버린다 · 십자화살표 설정 버튼처럼 모서리에 호버형식으로') */
+  .w > .tn-c { position: absolute; top: -.75em; right: calc(.55em + var(--n) * 1.9em); width: 1.62em; height: 1.62em; border-radius: 50%; display: grid; place-items: center; font-size: 1.15em; line-height: 1; z-index: 4;
+               color: #d5d9e0; background: rgba(22, 25, 32, .94); border: 1px solid rgba(255, 255, 255, .16); text-shadow: none; opacity: 0; transition: opacity var(--mo); }
+  .w:hover > .tn-c { opacity: 1; }
+  .w > a.tn-c, .w > .tn-c[data-rk] { cursor: pointer; }
+  /* 올리면 밝은 동그라미로 — 전엔 바탕이 조금 밝아질 뿐이었다(머리 줄 아이콘과 함께 — 2026-12-11 사용자 '호버 효과가 약하다') */
+  .w > a.tn-c:hover, .w > .tn-c[data-rk]:hover, .w > .tn-c.open, .w > .tn-mv:hover, .w > .tn-gear:hover, .w > .tn-off:hover { color: #fff; background: #4a5261; border-color: rgba(255, 255, 255, .42); }
+  /* 켜져 있으면(이동 모드 · 설정 창) 위젯마다 올렸을 때의 밝은 동그라미로, 올리지 않아도 보인다 · 그 가운데 지금 이 위젯(.me)은 강조색 테두리까지(머리 줄의 켜진 단추와 같게 — widgets.css) */
+  .w > .tn-mv.on, .w > .tn-gear.on { opacity: 1; color: #fff; background: #4a5261; border-color: rgba(255, 255, 255, .42); }
+  .w > .tn-mv.on.me, .w > .tn-gear.on.me { border-color: var(--ac); box-shadow: inset 0 0 0 1px var(--ac); }
+  /* 그림은 동그라미를 꽉 채운다 — 그림과 동그라미가 같은 상자라 가운데가 안 어긋난다(widgets.js bic) */
+  .w > .ms[class*=tn-] > .ic { width: 100%; height: 100%; }
+  .w > .tn-c::before { content: ""; position: absolute; inset: -.55em -.14em; border-radius: 50%; }
+  .w > .bd + .tn-c::before { left: -.55em; }
+  .w > .tn-c + .tn-mv::before { left: -.14em; }
+  .dk.edit .w.drag > .tn-c { display: none; }
+  #pop .pg .ms:active, #pop .kp > span:active, #pop .pop-x:active, #pop .rn .ms:active { filter: brightness(1.3); }
+  /* ── 월간 보기에서 날짜를 누르면 뜨는 그날 일정 ── 늘 어두운 판(글자 크기는 위젯과 같게). 칸에서는 잘리는 제목을 끝까지 보여 준다 */
+  #pop { position: absolute; z-index: 15; width: 22em; box-sizing: border-box; font-size: calc(14px * var(--fs, 1) * var(--z, 1)); line-height: 1.4; padding: .7em 1em .85em; border-radius: 12px; user-select: none; cursor: default;
+         background: #171a20; border: 1px solid #2a2e37; box-shadow: 0 12px 40px rgba(0, 0, 0, .5);
+         --fg: #eef1f6; --fg2: rgba(238, 241, 246, .82); --fg3: rgba(238, 241, 246, .62); color: var(--fg); }
+  #pop[hidden] { display: none; }
+  #pop * { box-sizing: border-box; }
+  #pop .pop-hd { display: flex; align-items: center; font-weight: 600; margin-bottom: .35em; }
+  #pop .pop-x { margin-left: auto; display: grid; place-items: center; width: 1.6em; height: 1.6em; margin-right: -.35em; border-radius: .4em; font-size: 1.25em; color: #8b909a; cursor: pointer; }
+  #pop .pop-x:hover { color: #fff; background: #262a33; }
+  #pop .ev { align-items: start; }
+  #pop .ev .t { padding-top: .52em; } /* 시간 글 중심선 = 칩 첫 줄 중심선 — 시간 글 .9em · 제목 1.04em 에 맞춘 값 (2026-12-09) */
+  #pop .chip { align-items: flex-start; }
+  #pop .chip u { line-height: 1.456; } /* 제목(1.04em × 1.4)과 같은 줄 높이 — 위로 맞춘 이름이 제목보다 1px 위에 앉았다 (2026-12-09) */
+  #pop .chip b { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+  #pop .chip i { max-width: 42%; white-space: normal; text-align: right; overflow-wrap: anywhere; }
+  #pop .wk b, #pop .wk span { white-space: normal; overflow-wrap: anywhere; }
+  /* 원내 규정 카드 — 넓게. 글 칸(.rsw)은 정해진 높이(--rh) 안에서 굴린다. 막대(.rsb)는 판이 그린다(굵게 — 바탕화면에서는 휠이 없어 잡아 끈다) */
+  #pop.wide { width: 40em; max-width: calc(100vw - 16px); }
+  #pop .rsw { position: relative; height: var(--rh); margin: 0 -1em; }
+  #pop .kp + .rsw { height: calc(var(--rh) - 5.6em); }
+  #pop .rs { height: 100%; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; overscroll-behavior: contain; padding: .1em 1.9em .6em 1em; }
+  #pop .rs > .none { padding-top: 1em; }
+  #pop .rsb { position: absolute; top: 0; bottom: 0; right: 0; width: 1.5em; }
+  #pop .rsb[hidden] { display: none; }
+  #pop .rsb i { position: absolute; top: 0; right: .45em; width: .5em; border-radius: 99px; background: #3d4350; transition: background-color var(--mo); }
+  #pop .rsb:hover i, #pop .rsb.on i { background: #697180; }
+  #pop mark { background: rgba(245, 176, 66, .36); color: inherit; border-radius: 2px; }
+  #pop mark.on { background: #f5b042; color: #171a20; }
+  /* 찾은 곳 — 규정마다 묶음(.rg), 이름 줄(.rt) 아래 찾은 조문(.rx: 조 제목 · 찾은 말 둘레 두 줄) */
+  #pop .rg + .rg { border-top: 1px solid #262a33; margin-top: .4em; padding-top: .4em; }
+  #pop .rt { display: flex; align-items: center; gap: .6em; }
+  #pop .rt b { min-width: 0; font-weight: 600; }
+  #pop .rt i { flex: none; margin-left: auto; font-style: normal; font-size: .86em; color: var(--fg3); font-variant-numeric: tabular-nums; }
+  #pop .rx { margin-left: .4em; font-size: .93em; line-height: 1.55; }
+  #pop .rx b { display: block; font-weight: 600; color: var(--fg3); }
+  #pop .rx p { margin: 0; color: var(--fg2); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+  #pop .rm { font-size: .9em; color: var(--fg3); }
+  #pop .rj b { display: block; font-weight: 500; }
+  /* 전문 */
+  #pop .ra { margin: 0 -.5em; padding: .1em .5em; border-radius: .5em; font-size: .97em; line-height: 1.7; color: var(--fg2); word-break: keep-all; overflow-wrap: anywhere; }
+  #pop .ra.at { animation: raat 1.8s; }
+  @keyframes raat { 0%, 60% { background: rgba(245, 176, 66, .14); } }
+  #pop .ra .rhd { display: flex; align-items: center; gap: .3em; margin: .9em 0 .15em; }
+  #pop .ra h3 { margin: 0; min-width: 0; font-size: 1.08em; font-weight: 600; color: var(--fg); }
+  #pop .ra .cp { flex: none; display: grid; place-items: center; width: 1.6em; height: 1.6em; border-radius: .4em; font-size: 1.05em; color: #8b909a; opacity: 0; cursor: pointer; }
+  #pop .ra:hover .cp, #pop .ra .cp.ok { opacity: 1; } #pop .ra .cp:hover { color: #fff; background: #262a33; } #pop .ra .cp.ok { color: #34c77b; }
+  #pop .ra .cp + em { font-style: normal; font-size: .9em; color: var(--fg3); }
+  #pop .ra h4 { margin: 1.1em 0 .2em; font-size: .95em; font-weight: 600; color: var(--fg3); }
+  #pop .ra p { margin: 0; min-height: .5em; }
+  #pop .ra p.na, #pop .ra p.nb, #pop .ra p.nc, #pop .ra p.nd { display: flex; gap: .4em; }
+  #pop .ra p > i { flex: none; font-style: normal; } #pop .ra p > span { flex: 1; min-width: 0; }
+  #pop .ra p.na { margin-top: .4em; } #pop .ra p.nb { padding-left: 1.1em; } #pop .ra p.nc { padding-left: 2.2em; } #pop .ra p.nd { padding-left: 2.8em; }
+  #pop .ra small { font-size: .86em; color: var(--fg3); }
+  #pop .ra table { border-collapse: collapse; margin: .5em 0; font-size: .9em; line-height: 1.5; } #pop .ra td { border: 1px solid #343945; padding: .25em .55em; vertical-align: top; min-width: 2.4em; }
+  #pop .rf { margin-top: .5em; }
+  #pop .rf > .rr { display: flex; align-items: center; gap: .35em; color: var(--fg2); font-size: .95em; }
+  #pop .rf > .rr .ms { flex: none; font-size: 1.2em; color: var(--fg3); } #pop .rf.on > .rr .ms { transform: rotate(90deg); }
+  #pop .rf > .rr b { min-width: 0; font-weight: 500; } #pop .rf > .rr i { margin-left: auto; font-style: normal; font-size: .9em; color: var(--fg3); }
+  #pop .rf:not(.on) > .rfb { display: none; }
+  #pop .rfb { padding-left: 1.2em; }
+  /* 전문 머리 — 찾은 말 n / 모두 · 앞뒤로 */
+  #pop .rn { flex: none; display: flex; align-items: center; gap: .15em; margin-left: .6em; } #pop .rn[hidden] { display: none; }
+  #pop .rn i { font-style: normal; font-weight: 400; font-size: .86em; color: var(--fg3); font-variant-numeric: tabular-nums; margin-right: .25em; white-space: nowrap; }
+  #pop .rn .ms { display: grid; place-items: center; width: 1.5em; height: 1.5em; border-radius: .4em; font-size: 1.25em; color: #aab0bb; cursor: pointer; } #pop .rn .ms:hover { color: #fff; background: #262a33; }
+  #pop .rn + .pop-x { margin-left: .2em; }
+  #pop .pgo.lt { margin-left: 0; }
+  #pop .pop-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #pop .pop-t i { font-style: normal; font-weight: 400; font-size: .9em; color: var(--fg3); margin-left: .5em; }
+  #pop .pop-b { flex: none; display: grid; place-items: center; width: 1.6em; height: 1.6em; margin: 0 .3em 0 -.35em; border-radius: .4em; font-size: 1.2em; color: #8b909a; cursor: pointer; }
+  #pop .pop-b:hover { color: #fff; background: #262a33; }
+  #pop .rr { margin: 0 -.45em; padding: .34em .45em; border-radius: .5em; cursor: pointer; }
+  #pop .rr:hover { background: #262a33; }
+  #pop .rr b, #pop .rr span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #pop .pf { display: flex; align-items: center; gap: .5em; margin-top: .6em; }
+  #pop .pg { display: flex; align-items: center; gap: .45em; }
+  #pop .pg .ms { display: grid; place-items: center; width: 1.7em; height: 1.7em; border-radius: .45em; font-size: 1.2em; color: #d5d9e0; background: #262a33; cursor: pointer; }
+  #pop .pg .ms:hover { background: #313642; }
+  #pop .pg .ms.off { opacity: .3; pointer-events: none; }
+  #pop .pg i { font-style: normal; font-size: .86em; color: var(--fg3); font-variant-numeric: tabular-nums; }
+  #pop .pgo { margin-left: auto; display: flex; align-items: center; gap: .25em; font-size: .86em; color: var(--fg3); text-decoration: none; }
+  #pop .pgo:hover { color: var(--fg); }
+  #pop .pgo .ms { font-size: 1.15em; }
+  /* 초성 찾기 — ㄱ~ㅎ 14칸 + 지우기(오른쪽 두 줄), 그 아래 맞는 규정 6줄 칸 · 넘김 줄(높이 고정) */
+  #pop .kq { font-size: 1.15em; letter-spacing: .14em; }
+  #pop .kq em, #pop .kq i { letter-spacing: 0; font-size: .78em; }
+  #pop .kq em { font-style: normal; font-weight: 400; color: var(--fg3); font-size: .87em; }
+  #pop .kp { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: .32em; margin: .2em 0 .5em; }
+  #pop .kp > span { display: grid; place-items: center; height: 2.15em; border-radius: .5em; background: #262a33; color: #e6e9ee; font-size: 1.1em; font-weight: 600; cursor: pointer; }
+  #pop .kp > span:hover { background: #313642; }
+  #pop .kp > .bs { grid-column: 8; grid-row: 1 / span 2; height: auto; font-size: 1.35em; font-weight: 400; color: #aab0bb; }
+  #pop .kp > .bs.off { opacity: .3; pointer-events: none; }
+  #pop .kl { min-height: 1em; }
+  #pop .kf { min-height: 2.4em; }
+  #pop.wide .pf { margin-top: 0; padding-top: .35em; }
+  /* 위로 편 규정 카드(.up — 누른 칸 아래에 다 펼 자리가 없을 때, popOpen): 아래에서 위로 머리 줄(입력 줄) · 초성 단추 · 찾은 곳 · 바닥 줄. 여백도 위아래를 뒤집는다 */
+  #pop.up:not([hidden]), #pop.up > .pop-hd + div { display: flex; flex-direction: column-reverse; }
+  #pop.up { padding: .85em 1em .7em; }
+  #pop.up .pop-hd { margin: .35em 0 0; }
+  #pop.up .kp { margin: .5em 0 0; } /* 머리 줄과의 틈은 머리 줄 여백 하나로(뒤집으면 여백이 겹쳐지지 않는다) — 목록과 전문의 카드 높이가 같게 */
+  #pop.up.wide .pf { padding: 0 0 .35em; }
+  /* 글자 치기 — 커서(이 카드에서 글쇠가 왔다) · 한/A(판이 직접 한글을 짓는 중) · 숨은 입력 칸(진짜 입력기가 붙으면 여기로 한글이 들어온다) */
+  #pop .kq.ks { letter-spacing: .02em; }
+  #pop .kq u { display: inline-block; width: 1.5px; height: 1.05em; margin: 0 .14em 0 .1em; vertical-align: -.23em; background: var(--fg); text-decoration: none; animation: kc 1.1s steps(1) infinite; }
+  @keyframes kc { 50% { opacity: 0; } }
+  #pop .km { flex: none; display: grid; place-items: center; min-width: 1.9em; height: 1.6em; margin-left: .4em; border-radius: .4em; font-size: .86em; font-weight: 600; color: #d5d9e0; background: #262a33; cursor: pointer; }
+  #pop .km:hover { background: #313642; }
+  /* 입력 줄은 입력 칸처럼 밑줄(✕ 앞까지) — 올리면 밝게, 키보드로 치는 중(커서가 깜빡인다)이면 강조색. 카드 높이 · 단추 자리는 그대로(밑줄은 머리 줄 안에 겹쳐 그린다).
+     Lively 는 I 빔 커서를 못 쓴다(2026-12-04 사용자 '입력칸에 포인터 올리면 입력커서처럼 변해야하는거 아닌가?') */
+  #pop .pop-hd:has(> .kq) { position: relative; }
+  #pop .pop-hd:has(> .kq)::after { content: ''; position: absolute; left: 0; right: 1.56em; bottom: 0; height: 1px; background: var(--fg3); pointer-events: none; }
+  #pop .pop-hd:has(> :where(.kq, .km):hover)::after { background: var(--fg2); }
+  #pop .pop-hd:has(> .kq > u)::after { background: var(--ac); }
+  #pop span.pgo { cursor: pointer; }
+  /* 폐지 표가 줄을 키우지 않게 — 결과 칸 높이가 늘 같아야 넘김 단추가 제자리에 있다 */
+  #pop .kl .dd { margin-top: -.25em; margin-bottom: -.25em; }
+  #pop .rr .dd { margin-top: -.25em; margin-bottom: -.25em; } /* 주제 카드 목록 줄도 — 폐지 줄만 높아지지 않게 (2026-12-04 고도화) */
+  #kin { position: absolute; left: 0; top: 0; width: 1px; height: 1px; padding: 0; border: 0; outline: 0; opacity: 0; pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="dk" class="dk"><div id="layer"></div><div id="pop" hidden></div><input id="kin" type="text" tabindex="-1" autocomplete="off" autocapitalize="off" spellcheck="false" aria-hidden="true"><div id="tn" hidden></div></div>
+<div id="old">위젯이 새로워졌어요.<br>포털 설정의 바탕화면 위젯에서 위젯 파일을 다시 받아 Lively에 넣어 주세요.</div>
+<script>
+(function () {
+  'use strict';
+  var API = 'https://rmvutlhdcfkqubzrckqf.supabase.co/rest/v1/rpc/';
+  // 공개 키(anon) — 포털 화면 코드 · scripts/net-watch.ps1 에도 있는 누구나 보는 키다. 읽을 수 있는 건 열쇠가 맞을 때 그 사람 몫뿐
+  var ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJtdnV0bGhkY2ZrcXVienJja3FmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODMwNjY4MTIsImV4cCI6MjA5ODY0MjgxMn0.D5wXLA2fqc_u9byPLOc6e_mMUKlZD6IdaEnxbU7iCk8';
+  /* VER 새 판이 있나 보는 간격 — 개발 서버(localhost)로 띄운 판은 고치는 대로 바탕화면에서 보게 3초마다(2026-12-08 사용자 '수정돼 반영된 내용을 직접 보면서 피드백하는방식이어야해') */
+  var EVERY = 60 * 1000, TICK = 20 * 1000, VER = location.hostname === 'localhost' ? 3000 : 10 * 60 * 1000, IDLE = 2 * 60 * 1000;
+  var KEY = new URLSearchParams(location.hash.slice(1)).get('k') || '';
+  var CACHE = 'angels.desk2.' + KEY.slice(0, 8);
+  var PORTAL = location.origin + '/';
+  var SOLO = window.parent === window;
+  var FILES = ['index.html', 'widgets.js', 'widgets.css'];
+
+  var dk = document.getElementById('dk'), layer = document.getElementById('layer'), tn = document.getElementById('tn'), pop = document.getElementById('pop');
+  var feed = null, okAt = null, state = KEY ? 'loading' : 'nokey', started = false, sig0 = null, stale = false, lastRects = [];
+  /* shell: 'solo' 따로 엶 · 'wait' 묶음 답 기다림 · 'v2' 새 묶음 · 'legacy' 옛 묶음 */
+  var shell = SOLO ? 'solo' : 'wait';
+  /* 바로 조절 — T = 조절 중인 값 { S 꾸민 값, sec 오른쪽에 펼친 것 · ask(widgets.js panel), ed 글을 치는 중인 칸(아래 '글자 치기'), id 창을 옆에 붙여 두는 위젯, pos 창 자리, drag,
+     pin 설정 창을 손으로 옮겨 놓았나, mv 설정 창을 끄는 중, rz 위젯 끝을 잡고 크기를 바꾸는 중, win 설정 창이 진짜 창인가(아래 '설정을 진짜 창으로'),
+     far 설정 창이 떠 있는 다른 모니터(여기가 아니면 — 아래 '모니터'), come 다른 모니터에서 끌기 시작한 위젯, at 설정을 연 때, typ 진짜 창이 뜨면 바로 칠 칸, bare 설정 창 없이 옮기기 · 크기만(머리 줄의 옮기기) }(평소엔 null)
+     dirty 아직 못 보낸 변경 · saving 보내는 중 */
+  /* offAt = 조절을 끝낸 때 — 끝낸 누름이 한 번 더 와서 다시 켜지지 않게 */
+  var T = null, offAt = 0, dirty = false, saving = false, saveBad = false, saveT = null, idleT = null;
+  /* V = 그리는 화면 { W, H, k 줄인 비율, mini } · 그날 일정 창(pop) */
+  var V = { W: window.innerWidth, H: window.innerHeight, k: 1, mini: false }, popT = null, popAt = null;
+  if (SOLO) document.body.classList.add('solo');
+  try { var c = JSON.parse(localStorage.getItem(CACHE) || 'null'); if (c && c.data) { feed = c.data; okAt = new Date(c.at); dirty = !!c.dirty; } } catch (e) {}
+
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function hm(d) { return d.getHours() + ':' + pad(d.getMinutes()); }
+  /* ms(기본 15초) 안에 답이 없으면 끊는다 — 답 없는 요청 하나에 저장 · 설정 확인 · 새 판 반영이 영영 멈췄다 (2026-12-04 고도화) */
+  function rpc(fn, body, ms) {
+    var ac = window.AbortController ? new AbortController() : null, t = ac && setTimeout(function () { ac.abort(); }, ms || 15000);
+    return fetch(API + fn, {
+      method: 'POST',
+      headers: { apikey: ANON, Authorization: 'Bearer ' + ANON, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: ac ? ac.signal : undefined,
+    }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw j; return j; }); })
+      .then(function (j) { clearTimeout(t); return j; }, function (e) { clearTimeout(t); throw e; });
+  }
+  function say(m) { try { window.parent.postMessage(m, '*'); } catch (e) {} }
+  /* dirty — 아직 서버에 못 보낸 꾸민 값이 있다. 그 채로 판이 새로 떠도 다시 보내게 같이 적는다 (2026-12-04 고도화) */
+  function keep() { try { localStorage.setItem(CACHE, JSON.stringify({ data: feed, at: okAt.getTime(), dirty: dirty || saving })); } catch (e) {} }
+
+  function draw() {
+    if (shell === 'legacy') { say({ desk: 'size', h: document.getElementById('old').offsetHeight }); return; }
+    /* 끄는 동안에는 다시 그리지 않는다(끌던 위젯이 사라진다) — 놓으면 그린다 */
+    if (shell === 'wait' || !window.DeskW || (T && T.drag)) return;
+    view();
+    var D = window.DeskW, env = { W: V.W, H: V.H, portal: PORTAL, now: new Date(), edit: !!T, sel: T && T.sec, keep: T && (T.rz ? T.rz.id : T.grow), mv: state === 'ok' && !V.mini, bare: !!T && !!T.bare,
+      /* 톱니 — 포털에 닿아 있을 때만(저장할 수 있을 때만). 작은 미리보기에는 없다. tune = 설정 창이 떠 있다(far 다른 모니터에) · cog = 그 설정의 위젯(mine) · ask = 닫을지 묻는 위젯 */
+      gear: state === 'ok' && !V.mini, rz: !!(T && T.rz), tune: !!T && !T.bare, far: !!(T && T.far), cog: T && !T.bare ? (T.S.w[T.sec] ? T.sec : T.id) : '', ask: askId, regs: regs() };
+    /* keep = 자리를 먼저 잡는 위젯 — 끝을 잡고 키우는 위젯이나 설정 창에서 크기를 바꾼 위젯만. 고르기만 해서는 차례를 안 바꾼다
+       (2026-12-04 사용자 '설정 누르고 선택하면 창 위치가 흔들리는 창들이 있다' — 고를 때마다 먼저 놓는 위젯이 바뀌어 다른 위젯이 들썩였다) */
+    var S = T ? T.S : D.fix(feed && feed.cfg, feed && feed.can);
+    env.mon = mon(S);
+    D.applyVars(dk, S);
+    /* 카드는 늘 어두운 판 — 강조색은 고른 색 그대로(밝은 판에서 흰색을 어둡게 바꾼 값이면 카드 바탕에 묻힌다 — 설정 창과 같게) (2026-12-04 고도화) */
+    pop.style.setProperty('--ac', S.ac);
+    if (state === 'nokey' || state === 'badkey') {
+      lastRects = D.message(layer, S, env, (state === 'nokey' ? '이 PC의 위젯이 연결되지 않았어요.' : '이 PC의 위젯 연결이 풀렸어요.') + '<br><a href="' + PORTAL + '#/settings?section=desk" target="_blank" rel="noopener">포털 설정</a>의 바탕화면 위젯에서 다시 받아 주세요.'); /* 포털 설정은 바탕화면 위젯 칸을 새 창으로 (2026-12-04 고도화) */
+    } else if (!feed) {
+      lastRects = D.message(layer, S, env, state === 'fail' ? '포털에 연결하지 못했어요. 잠시 뒤 다시 연결할게요' : '불러오는 중…');
+    } else {
+      /* 오늘 받은 것이 아니면 날짜도 — '10:30 기준' 만으로는 어제 것인지 모른다(IP 마지막 확인과 같은 꼴) (2026-12-04 고도화) */
+      if (state === 'fail' && okAt) env.note = '<span class="ms">cloud_off</span>' + (D.ymd(okAt) !== D.ymd(env.now) ? (okAt.getMonth() + 1) + '/' + okAt.getDate() + ' ' : '') + hm(okAt) + ' 기준';
+      if (S.order.some(function (id) { return S.w[id].on && S.w[id].type === 'meal'; })) feed.meal = D.mealFeed(draw, ANON);
+      lastRects = D.render(layer, S, feed, env);
+      /* 끝 잡고 크기를 바꾸는 중 — 위젯 가운데 아래에 지금 크기 */
+      var rz = T && T.rz && T.rz.moved && layer.querySelector('[data-id="' + T.rz.id + '"]');
+      if (rz) rz.insertAdjacentHTML('beforeend', '<span class="rzt">' + D.sizeName(S.w[T.rz.id]) + '</span>');
+      /* 다시 그리면 잡힌 변 · 모서리 강조(data-rz)가 지워진다 — 다시 붙인다 */
+      var hz = T && (T.rz ? T.rz.z : T.hz), he = hz && layer.querySelector('[data-id="' + (T.rz ? T.rz.id : T.sec) + '"]');
+      if (he) he.dataset.rz = hz;
+      /* 카드가 떠 있으면 누른 칸 표시(.open)도 다시 — 통째로 새로 그려 지워졌다(1분마다). 같은 값의 칸이 여럿이면(같은 날 일정 줄) 누른 차례의 칸으로 (2026-12-04 고도화) */
+      /* 날짜 칸 값(data-d)은 '오늘에서 며칠 뒤'라 자정을 넘기면 다른 날을 가리킨다 — 그땐 되붙이지 않는다 */
+      var ow = !pop.hidden && popSel && (!popSel.day || popSel.day === D.ymd(env.now)) && layer.querySelector('[data-id="' + popSel.id + '"]');
+      if (ow) {
+        var oc = [].slice.call(ow.querySelectorAll(CELL)), on = oc[popSel.i] && cellKey(oc[popSel.i]) === popSel.k ? oc[popSel.i] : oc.filter(function (c) { return cellKey(c) === popSel.k; })[0];
+        if (on) on.classList.add('open');
+      }
+    }
+    tell(S, lastRects);
+  }
+  /* 그리는 화면 크기 — 보통은 창 크기 그대로. Lively 의 작은 미리보기(라이브러리 그림 · '편집' 창 — 2026-12-03 사용자 화면: 위젯이 겹쳐 쌓였다)에서는
+     그 PC 화면 크기로 그린 뒤 통째로 줄인다. 이때는 화면 크기를 기록하지 않고(load) 톱니 · 그날 일정도 없다 */
+  function view() {
+    var w = window.innerWidth, h = window.innerHeight, sw = window.screen.width, sh = window.screen.height;
+    var mini = shell === 'v2' && (w < 800 || h < 450) && sw >= 800 && sh >= 450 && (sw > w || sh > h), k = mini ? Math.min(w / sw, h / sh) : 1;
+    V = { W: mini ? sw : w, H: mini ? sh : h, k: k, mini: mini };
+    dk.style.width = mini ? sw + 'px' : ''; dk.style.height = mini ? sh + 'px' : '';
+    dk.style.transformOrigin = '0 0'; dk.style.transform = mini ? 'scale(' + k + ')' : '';
+  }
+  /* 바탕 · 유리 판을 묶음에 알린다 — 유리 판 · 밝은 판은 묶음이 사진 위에 그린다(iframe 안에서는 바깥 사진을 흐리거나 밝게 할 수 없다). 다른 디자인은 판이 직접 그려서 보낼 것이 없다.
+     지난번과 같은 말은 안 보낸다 — 묶음은 말을 받을 때마다 유리 판을 통째로 새로 만든다(1분마다 다시 그릴 때도 다섯 장). 묶음이 판을 다시 맞으면(shell 말) 비운다 (2026-12-04 고도화) */
+  var lastBg = '', lastGlass = '';
+  function tell(S, rects) {
+    if (shell === 'solo') {
+      dk.classList.toggle('bg-photo', S.bg === 'photo');
+      dk.style.backgroundColor = S.bg === 'color' ? S.bgc : '';
+      return;
+    }
+    var bm = { desk: 'bg', mode: S.bg, color: S.bgc }, bs = JSON.stringify(bm);
+    if (bs !== lastBg) { lastBg = bs; say(bm); }
+    var k = V.k;
+    /* 밝은 판도 묶음이 그린다 — 판 뒤 사진을 밝게 띄워야 불투명도를 낮춰도 어두운 글자가 읽힌다(widgets.css '밝은 판'과 같은 값. 묶음은 받은 css 를 그대로 입혀 옛 묶음에서도 된다)
+       (2026-12-09 사용자 '밝은판은 불투명도 조절하니까 글자의 불투명도까지 조절돼버려') */
+    var lt = S.theme === 'light';
+    var gm = { desk: 'glass', rects: S.theme === 'glass' || lt ? rects.map(function (r) { return { x: r.x * k, y: r.y * k, w: r.w * k, h: r.h * k }; }) : [],
+      css: lt ? { background: 'rgba(255, 255, 255, ' + S.alpha / 100 + ')', border: '1px solid rgba(0, 0, 0, .06)', borderRadius: S.r * k + 'px', backdropFilter: 'contrast(.35) brightness(1.5)' }
+        : { background: 'rgba(10, 14, 22, ' + S.alpha / 100 + ')', border: '1px solid rgba(255, 255, 255, .12)', borderRadius: S.r * k + 'px', backdropFilter: 'blur(' + S.blur * k + 'px) saturate(1.2)' } }, gs = JSON.stringify(gm);
+    if (gs !== lastGlass) { lastGlass = gs; say(gm); }
+  }
+
+  /* loading 받는 중(겹쳐 부르지 않는다) · 못 받으면 15 · 30초 뒤 다시, 그 뒤로는 1분마다 — failN 잇단 실패 수 (2026-12-04 고도화) */
+  var loading = false, failN = 0, retryT = null;
+  function load() {
+    if (!KEY) { draw(); return; }
+    if (loading) return;
+    loading = true; clearTimeout(retryT);
+    /* 화면 크기는 묶음 안에서만 알린다(따로 연 창 · 작은 미리보기의 크기가 그 PC 화면으로 적히지 않게) — 빈 값이어도 '새 판'이라는 표시는 된다 */
+    view(); monJoin();
+    var t0 = Date.now();
+    rpc('desk_feed', { p_key: KEY, p_screen: shell === 'v2' && !V.mini && monMain() ? { w: window.innerWidth, h: window.innerHeight } : {} }, 20000).then(function (j) {
+      loading = false; failN = 0;
+      /* 받는 사이에 체크한 할 일은 여기 것을 둔다 — 체크보다 먼저 나간 받기가 늦게 오면 방금 체크한 줄이 도로 풀려 보였다가 1분 뒤에야 맞는다 */
+      if (feed && feed.todos && j.todos && (tdBusy || t0 < tdEnd)) j.todos = feed.todos;
+      /* 여기서 조절 중이거나 아직 못 보낸 변경이 있으면 꾸민 값은 여기 것을 둔다(데이터만 새로).
+         방금 저장한 값이 답보다 새것이어도(저장 전에 나간 받기가 늦게 왔다 — 저장이 돌려준 cfgAt 이 더 크다) 여기 것을 둔다 (2026-12-04 고도화) */
+      if (feed && (T || dirty || saving || (feed.cfgAt || 0) > (j.cfgAt || 0))) { j.cfg = feed.cfg; j.cfgAt = feed.cfgAt; }
+      feed = j; okAt = new Date(); state = 'ok';
+      /* 그려진 뒤에 담는다 — 그리다 깨지는 값이 캐시에 남아 다음에 켤 때도 판이 죽지 않게 (2026-12-04 고도화) */
+      draw();
+      keep();
+    }).catch(function (e) {
+      loading = false;
+      if (e && e.code === '28000') cut();
+      else { state = 'fail'; retryT = setTimeout(load, Math.min(15000 * Math.pow(2, failN++), EVERY)); }
+      draw();
+    });
+  }
+  /* 열쇠가 끊겼다 — 조절도 그만 */
+  function cut() {
+    state = 'badkey'; feed = null; dirty = false; clearTimeout(saveT);
+    if (T) { if (T.ed) keysOff(); T = null; winShut(); clearTimeout(idleT); dk.classList.remove('edit'); tn.hidden = true; delete dk.dataset.rzc; ghost(null); }
+    popClose();
+    try { localStorage.removeItem(CACHE); } catch (e) {}
+  }
+  /* 꾸미기 화면에서 바꿨나 — 바뀐 시각만 가볍게 묻고, 다르면 다시 받는다. 여기서 못 보낸 변경이 있으면 그것부터 다시 보낸다 */
+  var ticking = false;
+  function tick() {
+    monJoin(); monSync();
+    if (!KEY || !feed || state === 'badkey') return;
+    if (dirty) { flush(); return; }
+    if (T || saving || ticking) return;
+    ticking = true;
+    rpc('desk_tick', { p_key: KEY }).then(function (v) {
+      ticking = false;
+      if (typeof v === 'number' && feed && !T && !dirty && !saving && Math.abs(v - (feed.cfgAt || 0)) > 0.001) load();
+    }).catch(function () { ticking = false; });
+  }
+  /* 포털이 새로 배포됐나 — 이 판의 파일들이 켤 때와 달라졌으면 새로 연다(조절 중이면 다음 번에) */
+  function fileSig() {
+    return Promise.all(FILES.map(function (f) {
+      return fetch(f, { method: 'HEAD', cache: 'no-store' }).then(function (r) {
+        return r.ok ? [r.headers.get('etag'), r.headers.get('last-modified'), r.headers.get('content-length')].join('|') : null;
+      });
+    })).then(function (a) { return a.indexOf(null) >= 0 ? null : a.join('~'); });
+  }
+  function checkVer() {
+    fileSig().then(function (s) {
+      if (!s) return;
+      if (sig0 == null) sig0 = s; else if (s !== sig0) { stale = true; fresh(); }
+    }).catch(function () {});
+  }
+  /* 새 판이면 새로 연다 — 조절 중 · 저장 중이면 기다렸다가 설정 창을 닫고 저장이 끝나는 대로(2026-12-03: 조절하던 사이 확인 때를 놓쳐 옛 판이 계속 떠 있었다) */
+  /* 판 파일에 닿을 때만 새로 연다 — 끊긴 채 새로 열면 오류 화면에 갇힌다. 못 닿으면 그려진 판을 두고 다음 확인 때 다시 (2026-12-04 고도화) */
+  function fresh() {
+    /* 카드가 떠 있으면(규정 찾기에 치는 중 · 달력 · IP) 닫힐 때까지 — 닫을 때 popClose 가 다시 부른다 (2026-12-04 고도화) */
+    if (!stale || T || dirty || saving || !pop.hidden) return;
+    fetch('index.html', { method: 'HEAD', cache: 'no-store' }).then(function (r) { if (r.ok && stale && !T && !dirty && !saving && pop.hidden) location.reload(); }).catch(function () {});
+  }
+
+  /* ── 바탕화면에서 바로 조절 ── */
+  /* bare = 설정 창 없이(머리 줄의 옮기기) */
+  function tuneOpen(id, bare) {
+    var S = window.DeskW.fix(feed.cfg, feed.can);
+    if (!S.w[id] || !S.w[id].on) return;
+    tuneOn(S, id, null); T.bare = bare;
+    draw(); paint(true); idle();
+    /* 다른 모니터의 판도 같이 조절할 수 있게 한다. 새로 본 모니터가 있으면 적어 둔다(꾸미기 주소가 쓴다) */
+    var m = mon(S);
+    if (m && m.list.length > 1 && m.list.join() !== S.mons.join()) { S.mons = m.list.slice(); touch(); } else share();
+  }
+  function tuneOn(S, id, far) {
+    T = { S: S, id: id, sec: id, ask: false, ed: null, pos: null, drag: null, pin: false, mv: null, rz: null, hz: '', out: null, win: far ? 'far' : null, far: far, come: null, at: Date.now(), typ: '' };
+    popClose(); dk.classList.add('edit');
+  }
+  /* 조절 중에 고른 위젯의 톱니를 또 눌렀다 → 설정을 닫는다(2026-12-08 사용자 '설정버튼을 한번 더누르면 꺼지게'). 열자마자 또 온 누름(두 번 누르기)은 버린다.
+     설정 창이 다른 모니터에 있으면 이 모니터로 가져오고, 설정 창 없이 옮기던 중이면 이제 설정 창을 연다 */
+  function again(id) {
+    if (!T.bare && !T.far) { if (Date.now() - T.at > 600) tuneClose(); return; }
+    T.bare = false; T.far = T.win = T.pos = null; T.id = id; T.at = Date.now();
+    draw(); paint(true); idle(); share();
+  }
+  /* 설정 창이 떠 있는 위젯인가 — 그 위젯을 펴 두었거나, 그 옆에 띄운 채 '모양' 같은 다른 칸을 펴 두었다 */
+  function mine(id) { return !!T && !T.far && !T.bare && (T.sec === id || (T.id === id && !T.S.w[T.sec])); }
+  /* 설정 창을 맨 앞에 뜨는 창으로(설정 창 머리 줄의 단추) — 못 띄우는 PC 면 false. 진짜 창에는 주소 줄이 붙어 처음부터 띄우지 않는다(2026-12-07 사용자 '바탕화면에 예쁘게') */
+  function front(ev) {
+    if (T.win) { winDo({ front: 1 }); return true; }
+    if (shell !== 'v2' || winBad) return false;
+    edEnd(); T.win = 'wait'; tn.hidden = true; winOpen(ev); idle();
+    return true;
+  }
+  function tuneClose() {
+    if (!T) return;
+    if (!T.far || T.bare) monSay({ t: 'shut' });
+    edEnd(); T = null; offAt = Date.now(); winShut(); clearTimeout(idleT); dk.classList.remove('edit'); tn.hidden = true; delete dk.dataset.rzc; ghost(null);
+    flush(); draw(); fresh();
+  }
+  /* 손을 떼고 2분이 지나면 닫는다 — 조절 창이 바탕화면에 떠 있는 채로 남지 않게(진짜 창은 다른 창 뒤에 두고 쓸 수 있으니 10분).
+     시계가 한참 늦게 울렸으면(바탕화면이 멈춰 있었다 — 전체 화면 앱 · 잠금) 돌아오자마자 닫지 않고 다시 2분을 센다 */
+  var idleAt = 0;
+  function idle() {
+    clearTimeout(idleT); idleAt = Date.now();
+    var ms = T && T.win ? IDLE * 5 : IDLE;
+    idleT = setTimeout(function () { if (Date.now() - idleAt > ms + 5000) idle(); else tuneClose(); }, ms);
+  }
+  /* 바꾸면 0.6초 뒤 저장(위젯을 새로 켰을 땐 바로 — 그 위젯의 데이터를 받아 와야 한다). 못 보내면 20초마다 다시 */
+  function touch(now) {
+    feed.cfg = window.DeskW.clone(T.S); dirty = true;
+    share();
+    clearTimeout(saveT); saveT = setTimeout(flush, now ? 0 : 600);
+    keep();
+  }
+  function flush() {
+    clearTimeout(saveT);
+    if (!dirty || saving || !KEY || !feed) return;
+    /* 칸 표시의 '/' 는 운영 DB 가 거절한다(widgets.js cellKey) — 12/9 저녁 ~ 12/10 의 판이 PC 에 남긴 못 보낸 값('1/1.14')도 '_' 로 고쳐 보낸다.
+       안 고치면 새 판으로 다시 켜도 계속 거절돼, 저장도 새 판 다시 열기도 막힌 채로 남는다(2026-12-10 사용자 '아직적용안된거같아') */
+    if (feed.cfg && typeof feed.cfg.cell === 'string') feed.cfg.cell = feed.cfg.cell.replace('/', '_');
+    dirty = false; saving = true;
+    rpc('desk_cfg_put', { p_key: KEY, p_cfg: feed.cfg }).then(function (at) {
+      saving = false;
+      if (!feed) return;
+      if (typeof at === 'number') feed.cfgAt = at;
+      keep(); monSay({ t: 'cfg' });
+      if (saveBad) { saveBad = false; paint(); }
+      if (dirty) flush(); else if (lacks()) load(); else fresh();
+    }).catch(function (e) {
+      saving = false;
+      if (e && e.code === '28000') { cut(); draw(); return; }
+      dirty = true;
+      if (!saveBad) { saveBad = true; paint(); }
+    });
+  }
+  /* 켜 둔 위젯인데 데이터를 아직 안 받았나(방금 켠 위젯) */
+  function lacks() {
+    var S = window.DeskW.fix(feed.cfg, feed.can), part = { cal: 'events', work: 'works', todo: 'todos', eq: 'eq', rule: 'rules', meal: 'meal', ip: 'ip' };
+    return S.order.some(function (id) { var o = S.w[id]; return o.on && feed[part[o.type]] === undefined; });
+  }
+
+  /* 설정 창(하나) — 어느 위젯의 톱니를 눌러도 같은 창. 그리는 건 widgets.js panel(꾸미기 화면과 같은 창) */
+  function paint(move) {
+    if (!T) return;
+    if (T.bare) { tn.hidden = true; return; }
+    var D = window.DeskW, e = T.ed, x = { W: V.W, H: V.H, rects: lastRects, can: feed && feed.can, msg: saveBad ? '저장하지 못했어요' : '', bad: true, screen: { w: V.W, h: V.H }, mon: mon(T.S), regs: regs() };
+    if (T.win) { x.web = true; if (T.win === 'on') winSay({ S: T.S, P: { sec: T.sec, ask: T.ask, pick: T.pick }, x: x }); return; }
+    x.front = shell === 'v2' && !winBad; x.nokey = shell === 'v2' && !kbd && winBad; x.ed = e && { f: e.f, text: D.hanJoin(e.keys), han: shell === 'v2' && e.pk && !e.rk ? han : null };
+    tn.innerHTML = D.panel(T.S, T, x);
+    tn.hidden = false; tn.style.setProperty('--ac', T.S.ac);
+    place(move);
+    D.panelGrid(tn, V.W, T.S);
+  }
+  /* 설정 창 자리 — 켠 위젯 바로 오른쪽(윗변을 맞춰 8px 옆). 오른쪽에 자리가 없으면 왼쪽 · 아래 · 위 가운데 다른 위젯을 안 가리는 곳(모두 가리면 왼쪽부터).
+     늘 그 위젯이 놓인 모니터 안에서만 고른다(2026-12-11 사용자 '설정창 켰는데 어디 이상한데에 뜨거나 아예 안보임. 켠 위젯 바로 오른쪽에 붙여서 띄워야지. 공간이 부족하면 창 주변에다' —
+     전엔 다른 위젯을 안 가리는 자리를 판 전체에서 찾아, '확장'으로 모니터 여러 대에 걸친 판에서는 두 모니터의 경계 · 작업 표시줄 밑 · 모니터가 없는 구역에 떴다).
+     한번 놓이면 그 위젯과 겹치기 전에는 안 움직인다(누르는 단추가 손 밑에서 달아나지 않게) — 배치 · 크기를 바꿨으면(move = 'soft') 다시 그 옆으로.
+     머리 줄을 잡고 옮겨 놓았으면(pin) 그 자리를 지킨다 — 화면 안으로만 맞춘다. 위젯을 끌어 옮기면(move === true) 다시 위젯을 따라간다.
+     진짜 창(T.win)이면 처음 뜰 자리만 정해 돌려준다 */
+  function place(move) {
+    var D = window.DeskW, S = T.S, PAD = 8, GAP = 8;
+    var el = layer.querySelector('[data-id="' + T.id + '"]');
+    var r = el ? { x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight } : { x: window.innerWidth - D.M, y: D.M, w: 0, h: 0 };
+    function areaOf(b) { return area({ left: b.x, top: b.y, width: b.w, height: b.h }); }
+    var A = areaOf(r);
+    /* 글자는 위젯이 놓인 모니터의 배율(widgets.js '모니터 배율')만큼 — 그 모니터의 다른 프로그램과 같은 크기로(진짜 창은 윈도우가 맞춘다) — 거기에 설정의 배율을 따라 키운다(1.4배까지 — 창이 너무 넓어지지 않게).
+       글자 크기는 따르지 않는다 — 위젯 글자만 고르는 줄인데 설정 창까지 커지고 작아졌다 (2026-12-11 사용자 '글자크기를 조절하는데 설정창 크기도 변화되는 문제') */
+    /* 가로 2000px 보다 좁은 모니터(1920 · 세로 모니터 1152)는 키우지 않는다 — 커진 창이 들어갈 자리가 없어 위젯을 가렸고, 세로 화면은 '배치 · 크기' 미리보기가 길어 창이 더 늘었다 (2026-12-04 고도화 검토) */
+    var z = T.win ? 1 : zOf(el), lo = 13.5 * z, base = T.win || (A.r - A.l) / z < 2000 ? lo : lo * Math.max(1, Math.min(1.4, S.k)), pw, ph;
+    /* 슬라이더를 끄는 동안(T.sl)에는 창 크기를 그대로 둔다 — 배율을 따라 창이 커지면 손잡이가 손 밑에서 달아난다. 떼면 그때 맞춘다(slEnd) */
+    if (T.sl && T.fb) base = T.fb;
+    function fz(f) {
+      if (T.win) { pw = WIN.w + WIN.ex; ph = WIN.h + WIN.ey; return; }
+      tn.style.fontSize = f + 'px';
+      var k = Math.min(1, (A.b - A.t - PAD * 2) / tn.offsetHeight, (A.r - A.l - PAD * 2) / tn.offsetWidth);
+      if (k < 1) tn.style.fontSize = Math.floor(f * k * 10) / 10 + 'px';
+      pw = tn.offsetWidth; ph = tn.offsetHeight;
+    }
+    /* 자리를 찾다 줄인 글자(T.fz)는 창이 그 자리에 있는 동안 지킨다 — 누를 때마다 창이 커졌다 줄었다 하지 않게 */
+    var f = T.fz && T.fb === base ? T.fz : base;
+    fz(f);
+    function fit(p, B) { return { x: Math.max(B.l + PAD, Math.min(B.r - PAD - pw, p.x)), y: Math.max(B.t + PAD, Math.min(B.b - PAD - ph, p.y)) }; }
+    /* 두 네모가 겹치는 넓이 */
+    function lap(p, w) { return Math.max(0, Math.min(p.x + pw, w.x + w.w) - Math.max(p.x, w.x)) * Math.max(0, Math.min(p.y + ph, w.y + w.h) - Math.max(p.y, w.y)); }
+    function hit(p) { return lastRects.some(function (w) { return w.id !== T.id && lap(p, w); }); }
+    var B = T.pos && areaOf({ x: T.pos.x, y: T.pos.y, w: pw, h: ph }), at = B && fit(T.pos, B);
+    if (move === true) T.pin = false;
+    var go = !(T.pin && at) && (move || !at || lap(at, r) > 0 || B.l !== A.l || B.t !== A.t);
+    /* 마우스가 창 위에 있는 동안은 비키지 않고(T.later), 창을 떠나면 그때 비켜 간다(아래 mouseleave) — 창 안의 단추(배치 · 배율 · 글자 크기 · 너비 · 높이 · 켜기)로
+       위젯이 창 밑으로 오면 누르던 단추가 손 밑에서 달아났다. 위젯을 끌어 옮긴 때(move === true)는 그대로 곧바로 (2026-12-06 사용자 '추천대로 적용') */
+    if (go && at && move !== true && (T.sl || tn.matches(':hover'))) { T.later = true; go = false; }
+    if (go) {
+      T.later = false;
+      var p = null;
+      /* 사방 어디에도 안 들어가면 글자를 조금씩 줄여 다시 찾는다(13.5px 의 85% 까지) */
+      for (f = base; ; f -= z) {
+        fz(f);
+        var y = fit(r, A).y, x = fit(r, A).x, can = [
+          r.x + r.w + GAP + pw <= A.r - PAD && { x: r.x + r.w + GAP, y: y },
+          r.x - GAP - pw >= A.l + PAD && { x: r.x - GAP - pw, y: y },
+          r.y + r.h + GAP + ph <= A.b - PAD && { x: x, y: r.y + r.h + GAP },
+          r.y - GAP - ph >= A.t + PAD && { x: x, y: r.y - GAP - ph },
+        ];
+        p = can[0]; can = can.filter(Boolean);
+        p = p || can.filter(function (q) { return !hit(q); })[0] || can[0];
+        if (p || T.win || f - z < lo * 0.85) break;
+      }
+      /* 그래도 없으면 그 위젯을 가장 덜 가리는 모니터 끝(같으면 오른쪽) */
+      if (!p) [A.r - PAD - pw, A.l + PAD].forEach(function (qx) { [y, A.t + PAD, A.b - PAD - ph].forEach(function (qy) {
+        var q = fit({ x: qx, y: qy }, A); if (!p || lap(q, r) < lap(p, r)) p = q;
+      }); });
+      T.pos = p; at = fit(p, A);
+    }
+    if (T.win) return at;
+    T.fz = f; T.fb = base;
+    tn.style.left = at.x + 'px'; tn.style.top = at.y + 'px';
+  }
+
+  /* 톱니 누르기 → 설정 시작 · 달력 위젯의 날짜 칸 · 일정 줄 누르기 → 그날 일정 · IP 위젯의 연결 · 끊김 · 잠금 칸 → 그 자리들 · 규정 위젯의 주제 → 찾은 조문 */
+  layer.addEventListener('click', function (ev) {
+    if (T || V.mini || !feed) return;
+    var g = ev.target.closest('.tn-gear');
+    /* 방금 닫은 누름이 한 번 더 오면 버린다 */
+    if (g) { if (state === 'ok' && Date.now() - offAt > 350) tuneOpen(g.closest('.w').dataset.id); return; }
+    g = ev.target.closest('.tn-off'); if (g) askOpen(g.closest('.w').dataset.id);
+    g = ev.target.closest('[data-td]'); if (g) todoTap(g);
+  });
+  /* 위젯의 ✕ 를 누르면 닫기 전에 그 위젯 위에서 한 번 묻는다(그리는 곳 = widgets.js render 의 .ask) — [취소] · 다른 곳을 누름 · Esc · 1분이면 그만둔다.
+     누르는 순간 받는다(Lively 가 뗌을 빠뜨리기도 한다). 다른 곳을 누른 것은 그 일도 그대로 한다 — 다시 그리면 누른 것이 사라지니 물음만 뗀다
+     (2026-12-11 사용자 'x로 닫으려하면 한번 물어봐줘') */
+  var askId = '', askAt = 0, askT;
+  function askOpen(id) {
+    if (state !== 'ok' || !feed || V.mini || Date.now() - wOffAt < 600 || Date.now() - askAt < 350) return;
+    popClose(); askId = id; askAt = Date.now();
+    clearTimeout(askT); askT = setTimeout(askShut, 60 * 1000);
+    draw();
+  }
+  function askShut() {
+    if (!askId) return;
+    var a = layer.querySelector('.ask'); if (a) a.remove();
+    askId = ''; askAt = Date.now(); clearTimeout(askT);
+  }
+  document.addEventListener('mousedown', function (ev) {
+    if (!askId || ev.button > 0) return;
+    var id = askId, b = ev.target.closest('[data-ask]');
+    if (!ev.target.closest('.ask')) { askShut(); return; }
+    ev.preventDefault(); ev.stopPropagation();
+    if (!b || Date.now() - askAt < 350) return;
+    askShut();
+    if (b.dataset.ask === '1') wOff(id);
+  }, true);
+  /* 위젯의 닫기(✕) — 그 위젯을 끈다(설정 창의 스위치와 같은 값). 다시 켜기는 설정 창에서.
+     옆 위젯이 그 자리로 당겨 오면(자동 배치) 같은 누름이 두 번 왔을 때 그것까지 닫힌다 — 방금 닫은 뒤 0.6초 안의 누름은 버린다
+     (2026-12-11 사용자 '열려있는 위젯창에서 해당 창을 닫을수있는 버튼도 있으면 좋겠다') */
+  var wOffAt = 0;
+  function wOff(id) {
+    if (state !== 'ok' || !feed || V.mini || Date.now() - wOffAt < 600) return;
+    wOffAt = Date.now(); popClose();
+    if (T) { press({ act: 'tog', id: id }); if (T.sec === id && T.id) { T.sec = T.id; T.hz = ''; if (!T.pin) T.pos = null; draw(); paint(); share(); } return; }
+    var D = window.DeskW, S = D.fix(feed.cfg, feed.can);
+    if (!D.tune(S, { sec: id }, { act: 'tog', id: id }, {})) return;
+    feed.cfg = S; dirty = true; keep(); draw(); flush();
+  }
+  /* 칸(날짜 · 연결 · 주제 · 돋보기)은 누르는 순간 연다(2026-12-04 사용자 '돋보기를 두세 번 눌러야 뜬다') — 클릭(누름 + 같은 자리 뗌)을 기다리면
+     Lively 가 누름 · 뗌 가운데 하나를 빠뜨리거나 그사이 위젯을 다시 그린 때 안 열린다. 뗌만 온 때는 아래 '첫 클릭'이 지어 보낸 누름으로 열린다.
+     같은 칸에 .35초 안에 또 온 누름은 같은 누름이 두 길로 온 것 — 열자마자 닫히지 않게 버린다 */
+  var cellAt = 0, cellK = '';
+  layer.addEventListener('mousedown', function (ev) {
+    if (T || V.mini || !feed || ev.button > 0) return;
+    /* 할 일 동그라미는 클릭(누름 + 같은 자리 뗌)에 체크한다(위 layer click) — 누름만으로 체크하면 바탕화면을 쓰다 위젯 위의 윈도우 창을 누른 것이
+       창 밑 동그라미를 체크했다: Lively 는 그 누름은 넘기고 뗌은 안 넘긴다(그 창이 맨 앞이 된 뒤) (2026-12-12 사용자 '네, 막아') */
+    if (ev.target.closest('[data-td]')) { ev.preventDefault(); return; }
+    var c = ev.target.closest('[data-d], [data-ipk], [data-rq], [data-rk]'), w = c && c.closest('.w'); if (!w) return;
+    ev.preventDefault();
+    /* 칸은 위젯 · 칸 값으로 견준다 — 그사이 다시 그려져 다른 요소가 됐어도 같은 칸이다 */
+    var now = Date.now(), k = w.dataset.id + ':' + [c.dataset.rk, c.dataset.rq, c.dataset.ipk, c.dataset.d].join('|') + (c.classList.contains('ev') ? ':' + [].indexOf.call(w.querySelectorAll(CELL), c) : ''), twin = k === cellK && now - cellAt < 350;
+    cellAt = now; cellK = k;
+    if (!twin) popOpen(c);
+  });
+  /* ── 할 일 메모: 동그라미를 누르면 체크 · 끝낸 줄의 체크를 누르면 다시 풀림(desk_todo_check) ── 보기 · 체크만(2026-12-09 사용자 '할일메모는 보기/체크만으로 만들어').
+     누르고 떼는 순간 줄부터 바꾸고 서버에 알린다 — 거절당하면(끊김 · 열쇠) 되돌린다. 포털과 같은 규칙: 끝내면 안 끝난 하위 할 일도 같이 · 하위 할 일을 풀면 끝난 위 할 일도 풀린다.
+     방금 누른 뒤 .4초 안의 누름은 버린다 — 같은 누름이 두 길로 오거나(위 '칸'과 같다), 줄이 빠져 올라온 다음 줄을 겹쳐 누른 것 */
+  var tdAt = 0, tdBusy = 0, tdEnd = 0;
+  function todoTap(c) {
+    var L = feed.todos, id = +c.dataset.td, on = c.dataset.on !== '1', now = Date.now(), me, was;
+    if (state !== 'ok' || !Array.isArray(L) || now - tdAt < 400) return;
+    me = L.filter(function (t) { return t.id === id; })[0]; if (!me) return;
+    tdAt = now; was = JSON.stringify(L);
+    L.forEach(function (t) { if (on ? (t.id === id || t.parent === id) : (t.id === id || t.id === me.parent)) t.done = on; });
+    draw();
+    tdBusy++;
+    rpc('desk_todo_check', { p_key: KEY, p_id: id, p_done: on }).then(function () { tdBusy--; tdEnd = Date.now(); keep(); }, function () {
+      tdBusy--; tdEnd = Date.now();
+      if (feed && JSON.stringify(feed.todos) !== was) { feed.todos = JSON.parse(was); draw(); }
+      load();
+    });
+  }
+  /* 미뤄 둔 비켜 가기(place 의 T.later) — 마우스가 설정 창을 떠나면 그때 비켜 간다 */
+  tn.addEventListener('mouseleave', function () { if (T && T.later && !tn.hidden) { T.later = false; place('soft'); } });
+  /* 설정 창의 단추 — 값을 바꾸는 건 widgets.js tune(꾸미기 화면과 같은 규칙), 여기는 창 자리 · 저장만 */
+  tn.addEventListener('click', function (ev) {
+    var el = ev.target.closest('[data-act]'); if (!T || (el && el.closest('.dis'))) return;
+    var act = el && el.dataset.act, typed = T.ed;
+    /* 글쇠가 안 오는 PC(Lively 기본)는 진짜 창을 띄워 거기서 친다 */
+    if (act === 'ed') { idle(); if (shell === 'v2' && !kbd && front(ev)) T.typ = el.dataset.v; else edStart(el.dataset.v); return; }
+    if (act === 'han') { idle(); han = !han; paint(); kinSync(); return; }
+    if (act === 'front') { front(ev); return; }
+    /* 글을 치다가 창의 다른 곳을 누르면 그 글을 넣는다 */
+    edEnd();
+    if (!el) { if (typed) paint(); return; }
+    if (!press(el.dataset)) { if (typed) paint(); return; }
+    window.DeskW.slideSw(tn, el);
+  });
+  /* 슬라이더 — 누를 때 잰 줄 자리(st)에서 마우스 x 에 가장 가까운 칸으로 */
+  function slGo(ev, st) { var v = window.DeskW.sldAt(st, ev.clientX); if (v !== st.v) { st.v = v; press({ act: st.act, v: v }); } }
+  /* 끌기 끝(뗌) — 끄는 동안 바꾼 값은 보여 주기만 하다가 이때 저장한다 · 붙들어 둔 창 크기를 새 글자 · 전체 크기에 맞춘다.
+     누름만 오고 뗌이 안 오면(slBack — 다음 누름 · 3초 멈춤 · 15초) 누르기 전 값으로 돌린다: 바탕화면을 쓰다 설정 창 위에 뜬 윈도우 창을 누르면
+     Lively 가 그 누름만 넘겨 창 밑 슬라이더 값이 바뀌어 저장됐다 (2026-12-12 사용자 '네, 막아') */
+  function slEnd() { var s = T.sl; T.sl = null; if (s && s.dirty) touch(s.now); paint(); }
+  /* soft = 새 누름을 받는 중 — 설정 창은 그 누름을 다 받은 뒤에 다시 그린다(지금 그리면 누른 단추가 창에서 떨어져 나가 그 누름이 안 먹는다) */
+  function slBack(soft) {
+    var s = T.sl; T.sl = null;
+    if (s && s.dirty) { T.S = s.S0; hereId(); draw(); }
+    if (soft) queueMicrotask(function () { if (T) paint(); }); else paint();
+  }
+  /* 설정의 단추 하나 눌림(d = 그 단추의 data-*) — 바탕화면에 그린 창 · 진짜 창이 같이 쓴다. 바뀐 것이 없으면 false */
+  function press(d) {
+    var act = d.act, r;
+    idle();
+    if (act === 'close') { tuneClose(); return true; }
+    r = lastRects.filter(function (q) { return q.id === T.sec; })[0];
+    r = window.DeskW.tune(T.S, T, d, { rects: lastRects, can: feed.can, mon: mon(T.S), box: r && area({ left: r.x, top: r.y, width: r.w, height: r.h }) });
+    if (!r) return false;
+    T.S = r.S;
+    /* 왼쪽 줄 고르기 — 켜 둔 위젯이면 바탕화면에서도 그 위젯에 표시 */
+    if (act === 'sec') { T.hz = ''; T.grow = null; if (T.S.w[T.sec] && T.S.w[T.sec].on) T.id = T.sec; }
+    if (r.grow) T.grow = r.grow;
+    hereId();
+    /* 배치 · 크기를 바꿔 위젯이 옮겨 가면 설정 창도 다시 놓는다(다른 위젯을 가릴 때만 · 손으로 옮겨 둔 창은 그대로) — 전엔 옮겨 온 위젯을 가린 채 남았다 (2026-12-04 고도화) */
+    draw(); paint(r.move ? 'soft' : false);
+    if (!r.look) { if (T.sl) { T.sl.dirty = true; T.sl.now = T.sl.now || r.now; } else touch(r.now); } else if (act === 'sec') share();
+    return true;
+  }
+  /* 조절 중에만: 위젯을 누르면 고르고, 누른 채 움직이면 옮긴다(격자 이동이 아니면 배치가 '자유 이동'으로). 빈 곳을 누르면 조절 끝.
+     뗌을 놓쳤으면(창 밖에서 뗌) 다음 눌림에 내려놓는다 */
+  /* 머리 줄의 옮기기 단추(.mv — 2026-12-08 사용자 '위젯 위치 옮기기를 설정 창에 들어가지 않아도 · 헤더에 버튼을 둬서 끌어 옮기거나 창 크기를 조절'):
+     누르는 순간 설정 창 없이 조절이 켜진다(T.bare) — 위젯 어디든 잡아 끌어 옮기고(가운데 손잡이 .grip 이 그 표시) 끝을 잡아 키운다. 옮긴 뒤에도 켜져 있다.
+     (아무 위젯의) 그 단추를 다시 누르거나 · 빈 곳을 누르는 순간 꺼진다(Esc · 2분도). 단추 자체는 끌리지 않는다 — 끄려고 다시 눌렀는데 위젯이 끌려왔다(2026-12-08 사용자 '다시 옮길때 드래그되는거 고쳐줘') */
+  dk.addEventListener('mousedown', function (ev) {
+    if (ev.button > 0) return;
+    var mb = ev.target.closest('.mv'), mi = mb && mb.closest('.w').dataset.id;
+    if (!T) {
+      if (mb && state === 'ok' && feed && !V.mini && Date.now() - offAt > 350) { ev.preventDefault(); tuneOpen(mi, true); }
+      return;
+    }
+    idle(); T.out = null; if (T.sl) slBack(true);
+    if (T.ed && !ev.target.closest('#tn')) { edEnd(); paint(); }
+    if (T.drag) { drop(ev); return; }
+    if (T.mv) { T.mv = null; tn.classList.remove('mv'); return; }
+    /* 단계 슬라이더(글자 · 전체 크기) — 누르는 순간 그 칸으로, 누른 채 옆으로 움직이면 가까운 칸으로(뗌 · 다음 누름 · 줄에서 멀리 벗어남에 끝난다).
+       지어 보낸 누름(orph — 뗌이 이미 지나갔다)은 그 칸만 고르고 끌기는 시작하지 않는다 (2026-12-09 사용자 '슬라이더로 선택할수있게') */
+    var sl = ev.target.closest('#tn .tn-sld');
+    if (sl && !sl.closest('.dis')) { ev.preventDefault(); sl = window.DeskW.sldStart(sl); sl.S0 = window.DeskW.clone(T.S); if (!orph) T.sl = sl; slGo(ev, sl); return; }
+    /* 설정 창 머리 줄(✕ 빼고)을 누른 채 움직이면 설정 창을 옮긴다(2026-12-03 사용자 '위젯 설정 창도 드래그하고 싶은데') */
+    if (ev.target.closest('#tn .tn-hd') && !ev.target.closest('[data-act]')) {
+      ev.preventDefault();
+      T.mv = { sx: ev.clientX, sy: ev.clientY, x0: tn.offsetLeft, y0: tn.offsetTop };
+      return;
+    }
+    if (T.rz) { rzEnd(ev); return; }
+    if (ev.target.closest('#tn')) return;
+    var xb = ev.target.closest('.tn-off');
+    if (xb) { ev.preventDefault(); askOpen(xb.closest('.w').dataset.id); return; }
+    /* 설정 창 없이 옮기던 중 — 어느 위젯의 옮기기 단추든 한 번에 끈다(켜자마자 또 온 누름은 버린다). 전에는 다른 위젯의 것이면 그 위젯을 고르기만 해 두 번 눌러야 꺼졌다
+       (2026-12-11 사용자 '활성화시킨 위젯창의 버튼만 파란색으로 나옴 · 다른창에서 이동모드 끄려면 두번클릭해야함') */
+    if (mb && T.bare) {
+      ev.preventDefault();
+      if (Date.now() - T.at > 600) tuneClose();
+      return;
+    }
+    /* 설정 창을 띄워 둔 채 옮기기 단추를 눌렀다 → 설정 창을 닫고 그 위젯을 옮기기로(톱니가 옮기기 → 설정으로 바꾸는 again 의 짝).
+       전에는 위젯을 누른 것으로 쳐서 아무 일도 없었다(2026-12-08 사용자 '위젯설정이 켜진상태에서는 십자가화살표가 안눌러지네'). 설정 창이 다른 모니터의 판에 있으면 그대로 둔다 */
+    if (mb && !T.far) {
+      ev.preventDefault();
+      winShut(); T.win = T.pos = null; T.pin = false; T.bare = true; T.sec = T.id = mi; T.hz = ''; T.at = Date.now();
+      draw(); paint(); share();
+      return;
+    }
+    var h = pick(ev);
+    /* 빈 곳 — 설정 창 없이 옮기던 중이면 누르는 순간 닫는다.
+       설정 창이 바탕화면에 있으면 눌렀다 그 자리에서 뗐을 때만(mouseup). 지어 보낸 누름(아래 '첫 클릭' — 다른 창을 쓰다 와서 끌었다 놓은 자리일 수 있다)으로는 닫지 않는다
+       (2026-12-03 사용자 '머리 줄을 잡았는데 꺼졌다 · 위젯을 옮기려는데 꺼졌다'). 진짜 창이 떴으면 지어 보낸 누름으로도 닫는다 — 그 창을 쓰다 바탕화면을 누르면 늘 뗌만 온다
+       (2026-12-08 사용자 '주소창 있는 설정창이 쉽게 안꺼진다').
+       설정 창 없이 옮기던 중에도 지어 보낸 누름으로는 닫지 않는다 — 다른 창을 쓰다 와서 손잡이를 잡고 끌면 Lively 가 그 누름을 안 넘겨 위젯은 안 끌리고,
+       빈 곳에 놓는 순간 옮기기까지 꺼져 단추부터 다시 눌러야 했다. 이제 켜진 채라 다시 잡으면 바로 끌린다(2026-12-09 사용자 '가운데 손잡이가 간혹 한번에 잡히지않는다') */
+    if (!h) {
+      if (T.bare) { if (!orph) tuneClose(); }
+      else if (T.win ? T.win === 'on' : !orph) T.out = { x: ev.clientX, y: ev.clientY };
+      return;
+    }
+    ev.preventDefault();
+    var el = h.el, id = h.id, gear = !!ev.target.closest('.tn-gear');
+    /* 고른 위젯의 가장자리 · 모서리(손잡이)를 누르면 크기 바꾸기, 그 밖은 옮기기(안 고른 위젯은 누르면 고르고, 끌면 옮긴다) */
+    if (h.z) {
+      var p0 = {};
+      T.S.order.forEach(function (i) { p0[i] = { x: T.S.w[i].x, y: T.S.w[i].y }; });
+      T.rz = { id: id, z: h.z, sx: ev.clientX, sy: ev.clientY, w0: el.offsetWidth, h0: el.offsetHeight, l0: el.offsetLeft, t0: el.offsetTop, r0: el.offsetLeft + el.offsetWidth, b0: el.offsetTop + el.offsetHeight, p0: p0, moved: false, gear: gear };
+      return;
+    }
+    T.drag = { el: el, id: id, sx: ev.clientX, sy: ev.clientY, x0: el.offsetLeft, y0: el.offsetTop, z: zOf(el), moved: false, gear: gear };
+  });
+  /* 누른 자리의 위젯 — 고른 위젯의 잡히는 띠(안 RZ · 밖 RZO)면 그 변 · 모서리(z), 아니면 그 자리 위젯.
+     위젯 바로 바깥(RZO 안)을 눌러도 그 위젯으로 친다 — 가장자리를 조금 빗나가도 설정 창이 닫히지 않게. 띠가 옆 위젯까지 닿으면(사이가 8px) 그 자리는 옆 위젯 것 */
+  /* 옮기기 손잡이(.grip) 위인가 — 낮은 판은 손잡이가 잡히는 띠까지 닿는다. 손잡이는 늘 옮기기다 */
+  function onGrip(ev) { return !!(ev.target.closest && ev.target.closest('.grip')); }
+  function selEl() { return T.sec && T.S.w[T.sec] ? layer.querySelector('[data-id="' + T.sec + '"]') : null; }
+  function pick(ev) {
+    var D = window.DeskW, x = ev.clientX, y = ev.clientY, s = selEl(), el = ev.target.closest && ev.target.closest('#layer > .w'), z = s && (!el || el === s) && !onGrip(ev) ? D.edge(s, x, y, RZ * zOf(s), RZO * zOf(s)) : '';
+    if (z) return { el: s, id: s.dataset.id, z: z };
+    if (!el) el = [].filter.call(layer.children, function (k) {
+      return x >= k.offsetLeft - RZO && x <= k.offsetLeft + k.offsetWidth + RZO && y >= k.offsetTop - RZO && y <= k.offsetTop + k.offsetHeight + RZO;
+    })[0];
+    return el && T.S.w[el.dataset.id] ? { el: el, id: el.dataset.id, z: '' } : null;
+  }
+  document.addEventListener('mousemove', function (ev) {
+    if (!T) return;
+    var m = T.mv;
+    if (m) {
+      var BOT = window.innerHeight - window.DeskW.TASKBAR;
+      var nx = Math.max(8, Math.min(window.innerWidth - 8 - tn.offsetWidth, m.x0 + ev.clientX - m.sx));
+      var ny = Math.max(8, Math.min(BOT - 8 - tn.offsetHeight, m.y0 + ev.clientY - m.sy));
+      if (!tn.classList.contains('mv')) { if (Math.abs(ev.clientX - m.sx) + Math.abs(ev.clientY - m.sy) < 4) return; tn.classList.add('mv'); idle(); }
+      tn.style.left = nx + 'px'; tn.style.top = ny + 'px';
+      T.pos = { x: nx, y: ny }; T.pin = true;
+      return;
+    }
+    /* 슬라이더를 끄는 중 — 줄에서 위아래로 멀리 벗어나면 끝낸다(뗌을 놓쳤을 때 마우스만 움직여도 크기가 바뀌지 않게) */
+    if (T.sl && !T.sl.off) { if (ev.clientY < T.sl.t - 60 || ev.clientY > T.sl.b + 60) T.sl.off = true; else slGo(ev, T.sl); return; }
+    if (T.rz) { rzMove(ev); return; }
+    var g = T.drag || come(ev);
+    if (!g) {
+      /* 설정 창 위에서 마우스를 움직이는 동안은 닫히는 시간을 다시 센다(읽고 있는 중) */
+      if (Date.now() - idleAt > 3000 && ev.target.closest && ev.target.closest('#tn')) idle();
+      hover(ev); return;
+    }
+    var dx = ev.clientX - g.sx, dy = ev.clientY - g.sy;
+    if (!g.moved) {
+      if (Math.abs(dx) + Math.abs(dy) < 4) return;
+      g.moved = true; g.el.classList.add('drag'); tn.hidden = true; idle();
+      /* 다른 모니터로 넘어갈 수도 있다 — 그 판들에 미리 알린다(잡은 자리 = 위젯 왼쪽 위에서 얼마나) */
+      monSay({ t: 'drag', id: g.id, gx: g.sx - g.x0, gy: g.sy - g.y0 });
+    }
+    /* 다른 모니터에 갔다가 돌아왔다 */
+    if (g.away) { g.away = false; g.el.style.visibility = ''; monSay({ t: 'over' }); }
+    /* 격자 이동이면 끄는 동안에도 놓일 자리(격자 줄 · 빈자리)로 뛰어 움직인다.
+       그 밖은 위젯이 손을 따라오고, 놓일 자리(안 겹치는 가장 가까운 곳)를 틀로 미리 보인다 — 전엔 놓으면 말없이 멀리 튀었다 (2026-12-04 고도화) */
+    var q = to(g, ev), h = held(g, ev), p = T.S.arr === 'grid' ? q : h;
+    if (T.S.arr !== 'grid') ghost({ l: q.x, t: q.y, r: q.x + q.w, b: q.y + q.h });
+    /* 크기 · 글자는 놓일 화면 · 놓일 자리의 것(widgets.js '칸' · '모니터 배율') — 다른 모니터로 넘어가는 순간 그 모니터의 크기가 된다.
+       전엔 글자가 놓을 때에야 바뀌어, 끄는 동안 창만 커지고(작아지고) 글자는 그대로였다 (2026-12-11 사용자 '글자크기도 똑같이 맞췄으면 · 같은해상도의 모니터끼리 이동하는 느낌') */
+    g.el.style.width = q.w + 'px'; g.el.style.height = q.h + 'px'; g.el.style.setProperty('--z', h.z !== 1 ? String(h.z) : '');
+    g.el.style.left = p.x + 'px'; g.el.style.top = p.y + 'px';
+    /* 유리 판(묶음이 그린다)도 같이 따라오게 — 한 화면(프레임)에 한 번만. 놓은 뒤에 남은 것은 버린다(놓을 때 draw 가 놓은 자리를 알린다) (2026-12-04 고도화) */
+    if (!tellQ) tellQ = requestAnimationFrame(function () {
+      tellQ = 0;
+      if (T && T.drag) tell(T.S, boxes());
+    });
+  });
+  /* 지금 보이는 위젯들의 자리(끄는 중인 것까지) */
+  function boxes() {
+    return [].filter.call(layer.children, function (k) { return k.style.visibility !== 'hidden'; }).map(function (k) { return { x: k.offsetLeft, y: k.offsetTop, w: k.offsetWidth, h: k.offsetHeight }; });
+  }
+  /* 다른 모니터에서 끌고 온 위젯(T.come)을 마우스 밑에 그려 이어서 끈다 — 마우스가 이 모니터에 들어와 처음 움직일 때. 끌고 온 것이 없으면 null */
+  function come(ev) {
+    var D = window.DeskW, n = T.come, S = T.S, el, one, box;
+    if (!n || Date.now() - n.at > 60 * 1000 || !S.w[n.id]) return null;
+    el = layer.querySelector('[data-id="' + n.id + '"]');
+    if (!el) {
+      /* 여기 없던 위젯 — 그것만 따로 그려 얹는다(이 모니터의 다른 위젯 자리는 놓을 때까지 그대로) */
+      one = D.clone(S); one.order = [n.id]; one.w[n.id].m = 'all';
+      box = dk.appendChild(document.createElement('div'));
+      D.render(box, one, feed, { W: V.W, H: V.H, portal: PORTAL, now: new Date(), edit: true, sel: T.sec, bare: T.bare });
+      el = box.firstChild; if (el) layer.appendChild(el);
+      box.remove();
+      if (!el) return null;
+    }
+    el.classList.add('drag'); tn.hidden = true; idle();
+    T.come = null; T.drag = { el: el, id: n.id, sx: ev.clientX, sy: ev.clientY, x0: ev.clientX - n.gx, y0: ev.clientY - n.gy, gx: n.gx, gy: n.gy, moved: true, guest: true };
+    monSay({ t: 'over' });
+    return T.drag;
+  }
+  var tellQ = 0;
+  document.addEventListener('mouseup', function (ev) {
+    if (!T) return;
+    if (T.sl) { slEnd(); return; }
+    if (T.mv) { T.mv = null; tn.classList.remove('mv'); return; }
+    if (T.rz) { rzEnd(ev); return; }
+    if (T.drag || come(ev)) { drop(ev); return; }
+    /* 빈 곳을 눌렀다 그 자리에서 뗐다 → 조절 끝 */
+    var o = T.out; T.out = null;
+    if (o && Math.abs(ev.clientX - o.x) + Math.abs(ev.clientY - o.y) < 6) tuneClose();
+  });
+  /* 뗌이 안 온 끌기 — 바탕화면을 쓰다 위젯 위에 뜬 다른 창을 잡으면 Lively 가 그 누름만 판에 넘기고(아직 바탕화면이 맨 앞) 뗌은 안 넘긴다(그 창이 맨 앞이 된 뒤).
+     조절 중이면 위젯이 잡힌 줄 알고 마우스를 끝없이 따라다녔다(2026-12-12 사용자 '윈도우창을 옮길때 뒤에 있는 위젯창도 함께 움직이고 마우스 클릭을 해제해도 계속 마우스를 따라다닌다').
+     진짜 끌기와 가를 표시가 없어, 잡은 채 3초 멈춰 있거나 모두 15초를 넘기면 잡기 전으로 되돌린다. 다른 모니터로 넘어간 동안(away)은 그쪽 판이 센다 */
+  var holdT = 0, holdK = null, holdAt = 0;
+  function gripped() { return T && (T.drag || T.rz || T.mv || T.sl); }
+  function hold() {
+    var k = gripped(), now = Date.now(); if (!k) return;
+    if (k !== holdK) { holdK = k; holdAt = now; }
+    clearTimeout(holdT);
+    holdT = setTimeout(function () { if (k === gripped() && !k.away) unhold(); }, Math.max(0, Math.min(3000, holdAt + 15000 - now)));
+  }
+  function unhold() {
+    var m = T.mv;
+    if (T.drag) { letGo(); return; }
+    downSeen = false;
+    if (T.sl) { slBack(); return; }
+    if (m) { T.mv = null; if (tn.classList.contains('mv')) { tn.classList.remove('mv'); T.pos = { x: m.x0, y: m.y0 }; paint(); } return; }
+    T.rz = null; T.hz = ''; delete dk.dataset.rzc; ghost(null);
+    T.S = window.DeskW.fix(feed.cfg, feed.can);
+    draw(); paint();
+  }
+  ['mousedown', 'mousemove'].forEach(function (t) { document.addEventListener(t, hold); });
+  /* ── 끝 잡고 크기 바꾸기(2026-12-03 사용자 '창 끄트머리를 잡고 조절 · 높이 · 너비 개별') ── 가장자리는 너비 또는 높이, 모서리는 둘 다.
+     끄는 동안 가장 가까운 단계로 붙으며 바로 다시 그린다(위젯 가운데 아래에 지금 크기 이름). 격자 · 자유 이동이면 잡은 반대쪽 가장자리가 그 자리에 남는다.
+     위 · 아래 배치에서 높이를 바꾸면 같은 줄 위젯이 함께 — 한 줄은 높이를 맞추므로 하나만 바꾸면 안 바뀌어 보인다 */
+  /* 위젯이 놓인 모니터의 배율(widgets.js layout 의 --z) — 잡는 띠 · 설정 창 글자를 그만큼 */
+  function zOf(el) { return (el && +el.style.getPropertyValue('--z')) || 1; }
+  var RZ = 12, RZO = 14, RZC = { n: 'ns', s: 'ns', e: 'ew', w: 'ew', ne: 'nesw', sw: 'nesw', nw: 'nwse', se: 'nwse' };
+  /* 끄는 동안 마우스를 따라오는 점선 네모(r = { l, t, r, b } · null 이면 감춤) — 위젯은 단계로 붙어 뚝뚝 바뀌므로 손이 어디까지 갔는지는 이 네모가 보여 준다.
+     크기를 바꿀 땐 가장 작은 · 큰 크기에서 멈춘다(widgets.js rzBox) */
+  var rzo = null;
+  function ghost(r) {
+    if (!r) { if (rzo) rzo.hidden = true; return; }
+    if (!rzo) { rzo = document.createElement('div'); rzo.className = 'rzo'; dk.appendChild(rzo); }
+    rzo.hidden = false;
+    rzo.style.left = r.l + 'px'; rzo.style.top = r.t + 'px'; rzo.style.width = Math.max(40, r.r - r.l) + 'px'; rzo.style.height = Math.max(40, r.b - r.t) + 'px';
+  }
+  /* 고른 위젯의 잡히는 띠에 마우스가 들어오면 그 변 · 모서리를 강조(data-rz → widgets.css) — Lively 에서는 커서 모양이 안 바뀌어 이것이 '여기를 잡는다'는 표시 */
+  function hover(ev) {
+    var s = selEl(), w = ev.target.closest && ev.target.closest('#tn, #layer > .w'), z = s && (!w || w === s) && !onGrip(ev) ? window.DeskW.edge(s, ev.clientX, ev.clientY, RZ * zOf(s), RZO * zOf(s)) : '';
+    if (z === T.hz) return;
+    T.hz = z;
+    [].forEach.call(layer.querySelectorAll('[data-rz]'), function (k) { delete k.dataset.rz; });
+    if (z) { s.dataset.rz = z; dk.dataset.rzc = RZC[z]; } else delete dk.dataset.rzc;
+  }
+  function rzMove(ev) {
+    var D = window.DeskW, z = T.rz, S = T.S, o = S.w[z.id], dx = ev.clientX - z.sx, dy = ev.clientY - z.sy;
+    if (!z.moved) { if (Math.abs(dx) + Math.abs(dy) < 4) return; z.moved = true; tn.hidden = true; dk.dataset.rzc = RZC[z.z]; idle(); }
+    /* 크기 단계는 그 위젯이 놓인 화면의 것(widgets.js '칸') */
+    var C = D.latIn(S, area({ left: z.l0, top: z.t0, width: z.r0 - z.l0, height: z.b0 - z.t0 }));
+    ghost(D.rzBox(S, o, z.z, z, dx, dy, C));
+    var n = D.snapSize(S, o, z.z, z.w0 + (/e/.test(z.z) ? dx : /w/.test(z.z) ? -dx : 0), z.h0 + (/s/.test(z.z) ? dy : /n/.test(z.z) ? -dy : 0), C);
+    if (n.size === o.size && n.hs === o.hs && layer.querySelector('.rzt')) return;
+    o.size = n.size; if (n.hs !== o.hs) D.setHs(S, z.id, n.hs, lastRects);
+    /* 자리는 잡기 전 것에서 다시 셈한다 — 키웠다 도로 줄이면 비켜났던 옆 위젯이 제자리로 돌아온다 */
+    Object.keys(z.p0).forEach(function (i) { if (S.w[i]) { S.w[i].x = z.p0[i].x; S.w[i].y = z.p0[i].y; } });
+    if (S.arr === 'free' || S.arr === 'grid') {
+      if (/w/.test(z.z)) o.x = D.backX(C, z.r0, o.size);
+      if (/n/.test(z.z)) o.y = D.backY(C, z.b0, o.hs);
+    }
+    T.id = z.id; draw();
+  }
+  function rzEnd(ev) {
+    var z = T.rz; T.rz = null; T.hz = ''; delete dk.dataset.rzc; ghost(null);
+    if (!z.moved) { if (T.sec !== z.id) { T.sec = T.id = z.id; draw(); paint(); } else draw(); if (z.gear) again(z.id); return; }
+    T.base = null; draw(); paint('soft'); touch();
+  }
+  /* 놓기 — 눌렀다 뗐으면(안 끌었으면) 그 위젯 설정을 연다. 끌었으면 열어 둔 칸은 그대로 두고 설정 창이 옮긴 위젯을 따라간다(2026-12-03 사용자 '위젯을 안 따라오고 설정 탭이 옮긴 위젯 탭으로 바뀐다').
+     놓는 자리는 다른 위젯과 겹치지 않는 가장 가까운 곳(DeskW.settle). 자동 배치(오른쪽 · 왼쪽 · 위 · 아래)에서 끌면 자유 이동이 된다 */
+  function drop(ev) {
+    var g = T.drag, o = T.S.w[g.id];
+    T.drag = null; g.el.classList.remove('drag'); ghost(null);
+    if (!g.moved) {
+      var same = T.sec === g.id || (g.gear && mine(g.id));
+      /* 다른 위젯의 설정을 켰다 → 설정 창도 그 위젯 옆으로(손으로 옮겨 둔 창은 톱니를 눌렀을 때만). 전엔 처음 뜬 자리에 남아, 다른 모니터의 톱니를 누르면 아무 일도 없는 것 같았다 (2026-12-11) */
+      if (!same) { T.sec = T.id = g.id; T.hz = ''; if (g.gear) T.pin = false; if (!T.pin) T.pos = null; if (g.gear && !T.bare) T.at = Date.now(); draw(); paint(); share(); }
+      if (g.gear && (same || T.far || T.bare)) again(g.id);
+      else if (T.far) monSay({ t: 'front' }); else if (T.win) winDo({ front: 1 });
+      return;
+    }
+    var p = to(g, ev), auto = T.S.arr !== 'grid' && T.S.arr !== 'free'; o.x = p.x; o.y = p.y; T.base = null;
+    /* 다른 모니터에서 끌고 왔다 → 이제 이 모니터의 위젯(주 모니터면 적지 않는다 — 없으면 주 모니터다) */
+    if (g.guest) { var home = window.DeskW.monHome(mon(T.S).list); if (home.length === 1 && home[0] === monMe) delete o.m; else o.m = monMe; }
+    if (T.S.arr !== 'grid') T.S.arr = 'free';
+    T.id = g.id; draw(); paint(true); touch();
+    /* 자동 배치였으면 '자유 이동'으로 바뀐 것을 알린다 — 배치 칸이 열려 있으면 '자유' 단추, 아니면 왼쪽 '배치 · 크기' 줄이 한 번 반짝인다 (2026-12-04 고도화) */
+    if (auto && T.win) { winSay({ ping: 1 }); return; }
+    var pg = auto && (tn.querySelector('.tn-tiles [data-act="arr"][data-v="free"]') || tn.querySelector('.tn-it[data-v="lay"]'));
+    if (pg) { pg.classList.add('ping'); setTimeout(function () { pg.classList.remove('ping'); }, 600); }
+  }
+  /* 손에 든 위젯의 자리 { x, y · on 마우스가 있는 모니터 칸 · z 그 모니터의 배율 } — 다른 모니터로 넘어가면 잡은 자리도 크기만큼 늘려(줄여) 손 밑에 그대로 둔다.
+     어느 모니터인지는 마우스로 가린다(위젯 가운데로 가리면 크기가 바뀌는 순간 가운데가 옮겨 가 두 모니터를 오락가락한다) */
+  function held(g, ev) {
+    var D = window.DeskW, R = regs(), on = R ? D.regAt(R, ev.clientX, ev.clientY) : null, z = on ? D.zk(on) : 1, s = z / (g.z || 1);
+    return { x: ev.clientX - (g.sx - g.x0) * s, y: ev.clientY - (g.sy - g.y0) * s, on: on, z: z };
+  }
+  function to(g, ev) {
+    var D = window.DeskW, others = lastRects.filter(function (r) { return r.id !== g.id; }), h = held(g, ev);
+    return D.settle(T.S.arr === 'grid' ? 'grid' : 'free', h.x, h.y, g.el.offsetWidth, g.el.offsetHeight, window.innerWidth, window.innerHeight - D.TASKBAR, others, 0, regs(), D.cellU(T.S, T.S.w[g.id]), h.on);
+  }
+
+  /* ── 달력 위젯: 날짜 칸(월간 · 주간) · 일정 줄(모든 보기)을 누르면 그날 일정 ── 위젯 옆(화면 가운데 쪽)에 띄워 달력을 가리지 않는다 — 다른 날을 누르면 그날로 바뀐다.
+     같은 날을 다시 누르거나 · 다른 곳을 누르거나 · ✕ · 1분이 지나면 닫힌다 */
+  /* popSel = 누른 칸 { 위젯 id, 칸 값, 그 위젯 안 몇째 칸 } — 다시 그린 뒤 표시를 되붙인다(draw) (2026-12-04 고도화) */
+  var popSel = null, CELL = '[data-d], [data-ipk], [data-rq], [data-rk]';
+  function cellKey(c) { return [c.dataset.rk, c.dataset.rq, c.dataset.ipk, c.dataset.d].join('|'); }
+  function popOpen(cell) {
+    var D = window.DeskW, el = cell.closest('.w'), ipk = cell.dataset.ipk, rq = cell.dataset.rq, rk = cell.dataset.rk, i = [].indexOf.call(el.querySelectorAll(CELL), cell);
+    /* 일정 줄은 몇째 칸인지까지 열쇠에 — 같은 날 일정 줄이 여럿이어도 같은 줄을 다시 눌러야 닫힌다 (2026-12-05 최종 검증) */
+    var key = el.dataset.id + ':' + (rk ? 'k' : rq != null ? 'q:' + rq : ipk || cell.dataset.d) + (cell.classList.contains('ev') ? ':' + i : '');
+    if (!pop.hidden && popAt === key) { popClose(); return; }
+    /* 같은 날의 다른 일정 줄(그날 칸)은 같은 카드 — 닫지 않고 눌린 표시만 옮긴다(전: 카드가 닫혀 한 번 더 눌러야 열렸다) */
+    if (!pop.hidden && popSel && popSel.id === el.dataset.id && cell.dataset.d != null && popSel.k === cellKey(cell) && popSel.day === D.ymd(new Date())) {
+      var was = layer.querySelector('.open[data-d]'); if (was) was.classList.remove('open');
+      cell.classList.add('open'); popAt = key; popSel.i = i;
+      clearTimeout(popT); popT = setTimeout(popClose, 60 * 1000);
+      return;
+    }
+    /* 먼저 닫는다 — 떠 있던 입력 창이 닫힌 뒤의 상태로 새 카드를 그려야 한다 */
+    popClose();
+    var p = rk ? ruleKeys(key) : rq != null ? ruleFind(rq, key) : ipk ? D.ipPop(feed, ipk, { now: new Date() }) : D.dayPop(D.fix(feed.cfg, feed.can), feed, { now: new Date() }, el.dataset.id, +cell.dataset.d);
+    if (!p) return;
+    pop.classList.toggle('wide', rq != null || !!rk);
+    /* 카드 글자도 그 위젯이 놓인 모니터의 배율로(widgets.js '모니터 배율' — 위젯 --z) */
+    pop.style.setProperty('--z', el.style.getPropertyValue('--z'));
+    pop.innerHTML = popHtml(p);
+    pop.hidden = false; popAt = key; cell.classList.add('open');
+    popSel = { id: el.dataset.id, k: cellKey(cell), i: i, day: cell.dataset.d != null ? D.ymd(new Date()) : '' };
+    var w = el.getBoundingClientRect(), b = cell.getBoundingClientRect(), A = area(w), rule = rq != null || !!rk, PAD = 8, GAP = 12, pw, ph, rh, kl;
+    /* 규정 카드는 글 칸 높이를 정해 두고(화면이 낮으면 그만큼) 안에서 굴린다 — 아직 아무것도 안 친 카드는 작지만, 자리는 다 펴진 크기로 잡는다(치는 사이 입력 줄이 움직이지 않게) */
+    if (rule) { rh = Math.round(Math.min(40 * parseFloat(getComputedStyle(pop).fontSize), A.b - A.t - PAD * 2 - 7 * parseFloat(getComputedStyle(pop).fontSize))); pop.style.setProperty('--rh', rh + 'px'); kl = pop.querySelector('.kl'); }
+    pw = pop.offsetWidth; ph = pop.offsetHeight; if (kl) ph += Math.max(0, rh - kl.offsetHeight);
+    var L = w.left - GAP - pw, R = w.right + GAP, x = w.left + w.width / 2 > (A.l + A.r) / 2 ? (L >= A.l + PAD ? L : R) : (R + pw <= A.r - PAD ? R : L), y = b.top, yb = b.bottom, up = false, room, fsz;
+    /* 양옆에 자리가 없으면 그 날짜 칸 아래(달력을 가리지만 화면 밖으로는 안 나간다) */
+    if (x < A.l + PAD || x + pw > A.r - PAD) { x = Math.max(A.l + PAD, Math.min(A.r - PAD - pw, b.left)); y = b.bottom + 6; yb = b.top - 6; }
+    /* 규정 카드 — 머리 줄(입력 줄)은 누른 칸 높이에 뜬다. 다 펴진 카드가 그 아래로 안 들어가고 위쪽 자리가 더 넓으면 위로 편다(.up — 머리 줄이 맨 아래 · 찾은 곳이 그 위로 자란다, 카드 아래 끝을 박아 둔다).
+       전엔 다 펴진 크기가 들어가는 데까지 카드를 통째로 올려, 화면 아래쪽에 둔 위젯에서는 작은 입력 창이 누른 곳보다 한참 위에 떴다
+       (2026-12-09 사용자 '원규검색클릭해서 검색창뜨는 위치가 완전 다른곳이다' — 사무실: 검색만 위젯 1096 · 입력 창 733). 어느 쪽으로도 다 못 펴면 그 쪽 자리만큼 글 칸(--rh)을 줄인다 */
+    if (rule) {
+      yb = Math.min(A.b - PAD, yb);
+      up = ph > A.b - PAD - y && yb - (A.t + PAD) > A.b - PAD - y;
+      room = up ? yb - (A.t + PAD) : A.b - PAD - y;
+      fsz = parseFloat(getComputedStyle(pop).fontSize);
+      if (ph > room && rh > 12 * fsz) { var rh2 = Math.round(Math.max(12 * fsz, rh - (ph - room))); ph -= rh - rh2; rh = rh2; pop.style.setProperty('--rh', rh + 'px'); }
+    }
+    pop.classList.toggle('up', up);
+    y = Math.max(A.t + PAD, Math.min(A.b - PAD - ph, y));
+    pop.style.left = x + 'px'; pop.style.top = up ? 'auto' : y + 'px'; pop.style.bottom = up ? window.innerHeight - Math.max(Math.min(A.b - PAD, A.t + PAD + ph), yb) + 'px' : '';
+    if (rule) { rs.A = A; rs.t = y; rs.up = up; scBar(); }
+    popT = setTimeout(popClose, (rule ? 180 : 60) * 1000);
+    if (rk) kinSync();
+  }
+  /* ── 모니터 칸 ── Lively 배치 방식이 '확장'이면 판 하나가 모니터 여러 대에 걸친다(판이 모니터보다 크다 — span).
+     모니터들의 네모는 widgets.js monSolve 가 알아낸다 — 판이 아는 화면 하나(window.screen) · 주 모니터 자리(−window.screenX · Y) · 마우스가 지나간 자리로(거기 머리글).
+     위젯은 제 칸 끝에서 여백 · 격자를 재고 칸 경계에 걸치지 않는다(widgets.js '모니터 칸'). 값이 판 밖이면(자리를 잘못 읽었다) 나누지 않는다.
+     MONS = 지금 판 · 화면 값(sig)에서 배운 것 — st 마우스 자리로 배운 식(저장소 deskMon 에 둔다: 판이 새로 떠도 칸이 그대로라 위젯이 들썩이지 않는다) · R 풀어 둔 칸(undefined = 다시 풀 것) */
+  function span() { return window.innerWidth > window.screen.width + 100 || window.innerHeight > window.screen.height + 100; }
+  var MONS = { sig: '', st: { maps: [], pend: [] }, R: undefined }, monT = null, seeAt = 0;
+  function monSig() { var s = window.screen; return [window.innerWidth, window.innerHeight, window.devicePixelRatio || 1, s.width, s.height, +s.availLeft || 0, +s.availTop || 0, s.availHeight, window.screenX, window.screenY].join(); }
+  /* 판 · 화면 값이 달라졌으면(모니터를 꽂았다 · 뺐다 · 해상도를 바꿨다) 배운 것을 버리고, 그 값으로 저장해 둔 것이 있으면 그것부터 */
+  function monUse() {
+    var sig = monSig(), maps = [], o;
+    if (sig === MONS.sig) return;
+    try {
+      o = JSON.parse(localStorage.getItem('deskMon') || 'null');
+      if (o && o.sig === sig && Array.isArray(o.maps)) o.maps.forEach(function (m) {
+        if (!m || !isFinite(m.k) || !isFinite(m.ax) || !isFinite(m.ay) || !Array.isArray(m.pts)) return;
+        maps.push({ k: +m.k, ax: +m.ax, ay: +m.ay, n: +m.n || 0, pts: m.pts.filter(function (t) { return Array.isArray(t) && isFinite(t[0]) && isFinite(t[1]); }).slice(0, 300) });
+      });
+    } catch (e) {}
+    MONS = { sig: sig, st: { maps: maps, pend: [] }, R: undefined };
+  }
+  function regs() {
+    if (!span() || V.mini) return null;
+    monUse();
+    if (MONS.R === undefined) {
+      var s = window.screen;
+      MONS.R = window.DeskW.monSolve({ W: window.innerWidth, H: window.innerHeight, D: window.devicePixelRatio || 1, scr: { w: s.width, h: s.height, al: +s.availLeft || 0, at: +s.availTop || 0, ah: s.availHeight },
+        org: { x: -window.screenX, y: -window.screenY }, maps: MONS.st.maps });
+      if (!MONS.R || MONS.R.length < 2) MONS.R = null;
+    }
+    return MONS.R;
+  }
+  /* 마우스가 지나가는 자리로 모니터마다의 식을 배운다. 근거가 달라지면 잠깐 뒤 칸을 다시 풀고, 칸이 달라졌을 때만 다시 그린다(끄는 중 · 크기를 바꾸는 중이면 끝난 뒤에) */
+  function monSee(ev) {
+    var now = Date.now();
+    if (!ev.isTrusted || !V || V.mini || !window.DeskW || now - seeAt < 40 || !span()) return;
+    seeAt = now; monUse();
+    if (window.DeskW.monLearn(MONS.st, { cx: ev.clientX, cy: ev.clientY, sx: ev.screenX, sy: ev.screenY }, window.devicePixelRatio || 1)) { clearTimeout(monT); monT = setTimeout(monFresh, 500); }
+  }
+  function monFresh() {
+    if (T && (T.drag || T.rz || T.sl || T.mv)) { monT = setTimeout(monFresh, 500); return; }
+    var was = JSON.stringify(regs());
+    MONS.R = undefined;
+    try { localStorage.setItem('deskMon', JSON.stringify({ sig: MONS.sig, maps: MONS.st.maps })); } catch (e) {}
+    if (JSON.stringify(regs()) !== was) { popClose(); draw(); if (T) paint(true); }
+  }
+  window.addEventListener('mousemove', monSee, true); window.addEventListener('mousedown', monSee, true);
+  try { localStorage.removeItem('deskOrg'); } catch (e) {}
+  /* 카드를 놓을 네모 — 그 위젯이 있는 모니터 칸(카드가 두 모니터에 걸치지 않게). 칸을 모르면 판 전체 */
+  function area(w) {
+    var R = regs();
+    return R ? window.DeskW.regAt(R, w.left + w.width / 2, w.top + w.height / 2) : { l: 0, t: 0, r: window.innerWidth, b: window.innerHeight - window.DeskW.TASKBAR };
+  }
+  /* (임시 — 2026-12-09 모니터 칸 진단 2. 고치고 나면 걷는다) 개발 서버(localhost)로 띄운 판만: 판이 푼 모니터 칸 · 배운 식 · 위젯 자리(칸 끝까지의 여백) · 카드 자리 · 마우스 자리를 진단 방으로 방송한다.
+     사용자 '여전히 한 모니터 내에서 상하좌우 끝에 있을때 여백정도가 다 다른데 · 검색창 뜨는 위치가 완전 다른 곳' — 실제 사무실 값으로 보려고. 운영 판은 보내지 않는다. DB 에 적지 않는다(방송만) */
+  if (location.hostname === 'localhost' && window.WebSocket) (function () {
+    var TOPIC = 'realtime:desk-diag-q7x3m9', s = null, ok = false, n = 1, buf = [], lastAt = 0, envT = null;
+    var RT = API.replace(/^http/, 'ws').replace('rest/v1/rpc/', 'realtime/v1/websocket?vsn=1.0.0&apikey=' + ANON);
+    function put(event, payload, ref) { if (s && s.readyState === 1) s.send(JSON.stringify({ topic: TOPIC, event: event, payload: payload, ref: ref || String(++n), join_ref: '1' })); }
+    function say(t, d) { if (ok) put('broadcast', { type: 'broadcast', event: 'diag', payload: { t: t, d: d, at: Date.now(), who: window.innerWidth + 'x' + window.innerHeight } }); }
+    function rc(b) { return [Math.round(b.left), Math.round(b.top), Math.round(b.width), Math.round(b.height)]; }
+    function env() {
+      var c = window.screen, R = null, ws = [], maps = [];
+      try { R = regs(); } catch (e) { R = 'err ' + e; }
+      try {
+        ws = [].map.call(layer.querySelectorAll('.w'), function (el) {
+          var b = el.getBoundingClientRect(), g = R && R.length ? window.DeskW.regAt(R, b.left + b.width / 2, b.top + b.height / 2) : null;
+          return [el.dataset.id].concat(rc(b), g ? [R.indexOf(g), Math.round(b.left - g.l), Math.round(b.top - g.t), Math.round(g.r - b.right), Math.round(g.b - b.bottom)] : []);
+        });
+        maps = MONS.st.maps.map(function (m) {
+          var xs = m.pts.map(function (t) { return t[0]; }), ys = m.pts.map(function (t) { return t[1]; });
+          return { k: m.k, ax: Math.round(m.ax * 10) / 10, ay: Math.round(m.ay * 10) / 10, n: m.n, np: m.pts.length, bb: m.pts.length ? [Math.min.apply(null, xs), Math.min.apply(null, ys), Math.max.apply(null, xs), Math.max.apply(null, ys)] : [] };
+        });
+      } catch (e) {}
+      say('env2', { W: window.innerWidth, H: window.innerHeight, dpr: window.devicePixelRatio, sw: c.width, sh: c.height, aw: c.availWidth, ah: c.availHeight, al: c.availLeft, at: c.availTop,
+        wx: window.screenX, wy: window.screenY, R: R, maps: maps, pend: MONS.st.pend.length, ws: ws, arr: feed && feed.cfg ? feed.cfg.arr : null,
+        pop: pop.hidden ? null : rc(pop.getBoundingClientRect()), popAt: pop.hidden ? '' : popAt, T: T ? { bare: !!T.bare, drag: !!T.drag, id: T.id || '' } : null, shell: shell, mini: !!(V && V.mini) });
+    }
+    function soon() { clearTimeout(envT); envT = setTimeout(env, 350); }
+    function open() {
+      try { s = new WebSocket(RT); } catch (e) { return; }
+      s.onopen = function () { put('phx_join', { config: { broadcast: { ack: false, self: false }, presence: { key: '' }, private: false }, access_token: ANON }, '1'); };
+      s.onmessage = function (ev) { var m; try { m = JSON.parse(ev.data); } catch (e) { return; } if (m.topic === TOPIC && m.event === 'phx_reply' && m.ref === '1' && m.payload && m.payload.status === 'ok') { ok = true; env(); } };
+      s.onclose = function () { ok = false; setTimeout(open, 5000); };
+    }
+    open();
+    setInterval(function () { if (s && s.readyState === 1) s.send(JSON.stringify({ topic: 'phoenix', event: 'heartbeat', payload: {}, ref: String(++n) })); }, 25000);
+    setInterval(env, 20000);
+    setInterval(function () { if (buf.length) { say('mv', buf); buf = []; } }, 1000);
+    function see(ev) {
+      var now = Date.now();
+      if (ev.type !== 'mousemove') soon();
+      if (ev.type === 'mousemove' && now - lastAt < 150) return;
+      lastAt = now; if (buf.length < 40) buf.push([ev.type.charAt(5), Math.round(ev.clientX), Math.round(ev.clientY), ev.screenX, ev.screenY]);
+    }
+    window.addEventListener('mousemove', see, true); window.addEventListener('mousedown', see, true); window.addEventListener('mouseup', see, true);
+  })();
+  function popHtml(p) { return '<div class="pop-hd">' + p.title + '<span class="ms pop-x">close</span></div><div style="--tc:' + p.tc + '">' + p.html + '</div>'; }
+  /* ── 원내 규정: 주제 · 친 말 → 찾은 곳 → 그 규정 전문(둘 다 desk_rules) ── 상태 rs 는 판이 들고, 그리는 건 DeskW.rulePop. 늦게 온 답은 그 카드가 아직 떠 있을 때만 그린다 */
+  var rs = null;
+  /* 글자 치기(아래 '글자 치기') — kin 숨은 입력 칸 · han 판이 직접 지을 때의 한/A(hanAt 바꾼 때) · shiftAt 윗글쇠를 누른 때 · pq 모아 둔 글쇠(pqT 쓸 때) ·
+     ime 입력기가 받은 글쇠(최근 셋 — 때 · 자리) · seen 방금 쓴 글쇠들 · kinComp 입력기가 짓는 중 · kinEnter 짓다가 Enter 를 눌렀다 ·
+     modAt Ctrl · Alt · 윈도우 글쇠를 누른 때 · imeSeen 진짜 입력기가 붙어 있다(입력기가 받은 글쇠를 본 적이 있다 — 그런 PC 에서 진짜 글쇠가 입력기를 안 거치고 오면 윈도우가 영문 상태다) */
+  var kin = document.getElementById('kin'), han = true, hanAt = 0, shiftAt = 0, modAt = 0, imeSeen = false, pq = [], pqT = null, ime = [], seen = [], kinComp = false, kinEnter = false;
+  function ruleOpt() {
+    /* han — 판이 직접 한글을 짓는 중에만 알린다. 윈도우 입력기가 영문 상태라 영문 그대로 쓴 때(rk)는 감춘다(그때는 윈도우의 한/영이 정한다) */
+    return { link: window.DeskW.fix(feed && feed.cfg, feed && feed.can).link, portal: PORTAL, han: shell === 'v2' && rs && rs.pk && !rs.rk ? han : null, kb: kbOn() };
+  }
+  /* 키보드 PC — Lively '배경화면 입력'이 키보드라 글쇠가 판까지 온다(2026-12-04 사용자 '바로 커서가 깜빡여 바로 쓰게 · 그럼 초성은 마우스일 때만').
+     판은 Lively 설정을 읽을 수 없어, 글쇠가 한 번이라도 오면 이 PC 를 키보드 PC 로 적어 둔다(이 판의 브라우저 저장소).
+     키보드 PC 의 규정 찾기 카드 = 열자마자 커서 · 초성 단추 없음. 마우스 PC 는 초성 단추만(2026-12-04 사용자 '심플하게 — 아이콘 · 다른 키보드 창 없이').
+     Lively 를 마우스로 되돌린 PC 는 글쇠가 안 오니 알 길이 없다 → 아무것도 안 쳤을 때 카드 바닥 줄의 '초성 단추'를 누르면 마우스 PC 로 적고 초성 단추를 보인다.
+     (처음엔 커서 줄을 누르면 바뀌게 했는데, 입력 칸은 누구나 눌러 보는 곳이라 키보드 PC 에서 뜻하지 않게 초성판이 떴다 — 2026-12-04 사용자 '한/영 했더니 갑자기 자음이 나온다')
+     초성 단추로 바꾼 뒤에도 글쇠를 치면 바로 키보드로 돌아온다 */
+  var kbd = false;
+  try { kbd = localStorage.getItem('deskKbd') === '1'; } catch (e) {}
+  function kbOn() { return shell === 'v2' && kbd; }
+  function kbSet(v) { kbd = v; try { if (v) localStorage.setItem('deskKbd', '1'); else localStorage.removeItem('deskKbd'); } catch (e) {} }
+  /* 규정 카드 다시 그리기 — top = 그린 뒤 굴려 둘 자리(없으면 맨 위 · 전문이면 가리킨 조문). 카드는 늘 같은 크기라 ← · ✕ · 입력 줄이 제자리에 있다 */
+  function ruleShow(top) {
+    pop.innerHTML = popHtml(window.DeskW.rulePop(rs, ruleOpt()));
+    /* 위로 편 카드(rs.up)는 아래 끝이 박혀 있다 — 자리를 다시 잡지 않는다(위로만 자란다) */
+    if (!rs.up) { rs.t = Math.max(rs.A.t + 8, Math.min(rs.A.b - 8 - pop.offsetHeight, rs.t)); pop.style.top = rs.t + 'px'; }
+    var sc = scEl(); if (!sc) return;
+    sc.onscroll = function () { scBar(); awake(); };
+    if (rs.mode === 'doc') hitSet(top == null);
+    if (top != null) sc.scrollTop = top;
+    scBar();
+  }
+  function live(me) { return rs === me && popAt === me.key && !pop.hidden; }
+  function ruleFind(q, key) {
+    var me = rs = { mode: 'wait', q: q, key: key, list: [] };
+    rpc('desk_rules', { p_key: KEY, p_q: q }).then(function (L) {
+      if (!live(me)) return;
+      me.mode = 'list'; me.list = Array.isArray(L) ? L : []; ruleShow();
+    }, function () { if (live(me)) { me.mode = 'err'; ruleShow(); } });
+    return window.DeskW.rulePop(me, ruleOpt());
+  }
+  /* 규정 찾기(머리 줄 돋보기) — 규정 이름은 처음 열 때 한 번 받아 둔다(desk_rule_list · 판이 새로 뜨면 다시 받는다). 이름 거르기는 여기서(DeskW.ruleMatch) — 누를 때마다 서버를 부르지 않는다 */
+  var ruleIdx = null;
+  function ruleKeys(key) {
+    /* 키보드 PC 는 열자마자 커서 · 판이 직접 짓는 PC(진짜 입력기를 못 봤다)면 [한]/[A] 도 */
+    var me = rs = { mode: 'key', keys: '', key: key, idx: ruleIdx, hits: [], list: [], live: shell === 'solo' || kbOn(), pk: kbOn() && !imeSeen };
+    if (!ruleIdx) rpc('desk_rule_list', { p_key: KEY }).then(function (L) {
+      me.idx = ruleIdx = Array.isArray(L) ? L : [];
+      /* 전문을 보는 사이에 이름 목록이 와도 거른 결과는 맞춰 둔다 — ← 로 돌아왔을 때 '맞는 규정이 없습니다'가 뜨지 않게 */
+      me.hits = window.DeskW.ruleMatch(me.idx, me.keys);
+      if (live(me) && me.mode === 'key') ruleShow();
+    }, function () { me.idx = false; if (live(me) && me.mode === 'key') ruleShow(); });
+    return window.DeskW.rulePop(me, ruleOpt());
+  }
+  /* 규정 전문을 그 조문(ord — 없으면 맨 위)에서 연다 */
+  function docOpen(me, id, title, ord) {
+    var sc = scEl();
+    me.sy = sc ? sc.scrollTop : 0; me.from = me.mode; me.at = ord; me.hq = me.mode === 'key' ? window.DeskW.hanJoin(me.keys).trim() : me.q;
+    me.d = { doc: id, title: title, list: [] }; me.mode = 'docWait'; keysOff();
+    var d0 = me.d;
+    function got(d) {
+      if (!live(me) || me.mode !== 'docWait' || me.d !== d0) return;
+      if (d && Array.isArray(d.list)) { me.d = d; me.mode = 'doc'; } else me.mode = 'docErr';
+      ruleShow();
+    }
+    rpc('desk_rules', { p_key: KEY, p_doc: id }).then(got, function () { got(null); });
+    ruleShow();
+  }
+  function ruleAct(a) {
+    var me = rs, k = a.dataset.rp, sc = scEl(), L, x, top;
+    awake();
+    if (k === 'fold') { a.parentNode.classList.toggle('on'); hitSet(); scBar(); return; }
+    if (k === 'up' || k === 'dn') { hitGo(k === 'dn' ? 1 : -1); return; }
+    if (k === 'copy') { ruleCopy(a); return; }
+    if (k === 'a' || k === 't') {
+      L = k === 't' ? me.hits : me.mode === 'key' ? me.ft && me.ft.list : me.list; x = L && L[+a.dataset.i];
+      if (x) docOpen(me, k === 't' ? x.d : x.doc, k === 't' ? x.t : x.title, k === 't' ? null : x.ord);
+      return;
+    }
+    if (k === 'back') { me.mode = me.from; top = me.sy; }
+    else if (k === 'toc') { me.ty = sc.scrollTop; me.mode = 'toc'; }
+    else if (k === 'doc') { me.mode = 'doc'; top = me.ty; }
+    else if (k === 'j') { me.at = +a.dataset.o; me.mode = 'doc'; }
+    else if (k === 'all') { me.all = true; top = sc.scrollTop; }
+    else if (k === 'more') { me.exp = me.exp || {}; me.exp[a.dataset.d] = 1; top = sc.scrollTop; }
+    else if (k === 'k' || k === 'bs') {
+      /* 단추로만 누를 땐 8자까지(예전 그대로) · 친 글이 섞이면 40자까지 */
+      if (k === 'k' && me.keys.length >= (/^[ㄱ-ㅎ]*$/.test(me.keys) ? 8 : 40)) return;
+      /* 초성 단추는 늘 초성이다 — 친 글(낱자)을 먼저 글자로 지어 두고 붙인다. 안 그러면 '여비' 뒤에 누른 ㄱ 이 받침(여빅)이 된다 */
+      keysPut(me, k === 'k' ? window.DeskW.hanJoin(me.keys) + a.dataset.k : me.keys.slice(0, -1));
+    }
+    else if (k === 'han') han = !han;
+    else if (k === 'pad') {
+      /* 키보드 PC 의 '초성 단추' — Lively 를 마우스로 되돌린 PC 가 초성 단추로 넘어가는 길 */
+      if (!kbOn()) return;
+      kbSet(false); me.live = shell === 'solo'; me.pk = false;
+    }
+    ruleShow(top);
+    if (me.mode === 'key') kinSync();
+  }
+  /* 근거 복사(조문 제목 옆 단추) — 「규정 이름」 조 제목 + 그 조문 글, 포털 '원내 규정'과 같은 글(2026-12-08 사용자 '포털처럼 위젯에서 근거복사할수는 없나?' → '넣어').
+     옛 방식(execCommand)부터 — 새 방식(navigator.clipboard)은 창에 초점이 있어야 하는데 바탕화면에는 없고, 껍데기가 이 판(iframe)에 허락해 주지도 않는다 */
+  function ruleCopy(a) {
+    var ord = a.closest('.ra').dataset.ord, b = rs.d.list.filter(function (x) { return String(x.ord) === ord; })[0], box = document.createElement('textarea'), ok = false;
+    if (!b) return;
+    box.value = ('「' + rs.d.title + '」 ' + b.heading + '\n' + window.DeskW.ruleRest(b.body, b.heading)).trim();
+    box.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;opacity:0';
+    document.body.appendChild(box); box.select();
+    try { ok = document.execCommand('copy'); } catch (e) {}
+    box.remove();
+    function done(ok) {
+      if (!a.isConnected) return;
+      if (a.nextSibling) a.nextSibling.remove();
+      a.textContent = ok ? 'check' : 'content_copy'; a.classList.toggle('ok', ok);
+      a.insertAdjacentHTML('afterend', '<em>' + (ok ? '복사했어요' : '복사하지 못했어요') + '</em>');
+      clearTimeout(a.cpT); a.cpT = setTimeout(function () { a.textContent = 'content_copy'; a.classList.remove('ok'); if (a.nextSibling) a.nextSibling.remove(); }, 2000);
+    }
+    if (ok || !navigator.clipboard) done(ok);
+    else navigator.clipboard.writeText(box.value).then(function () { done(true); }, function () { done(false); });
+  }
+  /* 전문에서 찾은 말 — 지금 짚은 곳(rs.hi)을 진하게, 머리에 'n / 모두'. 접어 둔 곳의 것은 안 센다. aim 이면 가리킨 조문으로 굴리고 그 조문의 첫 곳을 짚는다 */
+  function hitAll() { return [].filter.call(pop.querySelectorAll('.rs mark'), function (m) { return m.offsetParent; }); }
+  function hitSet(aim) {
+    var sc = scEl(), M = hitAll(), a = aim && rs.at != null && sc.querySelector('[data-ord="' + rs.at + '"]');
+    rs.hi = -1;
+    if (a) {
+      sc.scrollTop += a.getBoundingClientRect().top - sc.getBoundingClientRect().top - 6; a.classList.add('at');
+      M.some(function (m, i) { if (a.contains(m)) rs.hi = i; return rs.hi >= 0; });
+    }
+    hitMark(M, !!a);
+  }
+  function hitMark(M, see) {
+    var n = pop.querySelector('.rn'), sc = scEl(), m = M[rs.hi], r, s;
+    if (!n) return;
+    M.forEach(function (e, i) { e.classList.toggle('on', i === rs.hi); });
+    n.hidden = !M.length; n.firstChild.textContent = m ? rs.hi + 1 + ' / ' + M.length : M.length + '곳';
+    if (!m || !see) return;
+    r = m.getBoundingClientRect(); s = sc.getBoundingClientRect();
+    if (r.top < s.top + 8 || r.bottom > s.bottom - 8) sc.scrollTop += r.top - s.top - s.height * .35;
+  }
+  function hitGo(d) {
+    var M = hitAll(), y = scEl().getBoundingClientRect().top, i = -1;
+    if (!M.length) return;
+    /* 아직 짚은 곳이 없으면 지금 보는 자리 다음 것부터 */
+    if (rs.hi < 0) { M.some(function (m, j) { if (m.getBoundingClientRect().top >= y) i = j; return i >= 0; }); rs.hi = i < 0 ? 0 : d < 0 ? (i + M.length - 1) % M.length : i; }
+    else rs.hi = (rs.hi + d + M.length) % M.length;
+    hitMark(M, true);
+  }
+  /* ── 규정 카드 굴리기 ── Lively 는 휠을 안 넘긴다(설치된 2.7.1 에도 없다) → 글을 잡아 끌거나 · 막대를 끌거나 · 막대 빈 곳을 누르거나(한 화면) · 글쇠(↑ ↓ PgUp PgDn Home End, 전문에서는 빈칸 글쇠도).
+     휠이 오는 곳(브라우저로 따로 연 판 · 나중의 Lively)에서는 그냥 굴러간다. 누른 채라는 표시(ev.buttons)는 믿지 않는다 — 뗌이 올 때까지 끄는 중이다.
+     sg = 끄는 중 { sc 굴리는 칸, bar 막대면 그것, y 잡은 자리, top 그때 굴린 자리, k 마우스 1px 에 굴릴 px, moved } */
+  var sg = null, sgUp = -1, scAt = 0, scK = 0;
+  function scEl() { return pop.hidden ? null : pop.querySelector('.rs'); }
+  function scBar() {
+    var sc = scEl(), b = sc && sc.nextSibling, h, H, t;
+    if (!b) return;
+    h = sc.clientHeight; H = sc.scrollHeight; b.hidden = H <= h + 1;
+    if (b.hidden) return;
+    t = Math.max(32, h * h / H);
+    b.firstChild.style.height = t + 'px'; b.firstChild.style.transform = 'translateY(' + sc.scrollTop / (H - h) * (h - t) + 'px)';
+  }
+  function scKey(k, ev) {
+    var sc = scEl(), doc = rs.mode === 'doc', h;
+    if (!sc || ev.ctrlKey || ev.altKey || ev.metaKey) return false;
+    h = sc.clientHeight * .9; h = k === 33 ? -h : k === 34 ? h : k === 38 ? -56 : k === 40 ? 56 : k === 36 ? -1e7 : k === 35 ? 1e7 : k === 32 && doc ? (ev.shiftKey ? -h : h) : 0;
+    if (!h && !(k === 13 && doc)) return false;
+    /* 같은 누름이 두 길로 올 수 있다(아래 '글자 치기') */
+    if (k !== scK || ev.timeStamp - scAt > 20) { if (h) sc.scrollTop += h; else hitGo(ev.shiftKey ? -1 : 1); }
+    scK = k; scAt = ev.timeStamp; awake();
+    return true;
+  }
+  pop.addEventListener('mousedown', function (ev) {
+    var sc = scEl(), bar = sc && ev.target.closest('.rsb'), r;
+    sg = null;
+    if (!sc || ev.button > 0 || !(bar || ev.target.closest('.rs'))) return;
+    sg = { sc: sc, bar: bar, y: ev.clientY, top: sc.scrollTop, k: -1, moved: false };
+    if (!bar) return;
+    ev.preventDefault();
+    r = bar.firstChild.getBoundingClientRect();
+    if (ev.clientY < r.top || ev.clientY > r.bottom) { sc.scrollTop += (ev.clientY < r.top ? -.9 : .9) * sc.clientHeight; sg = null; return; }
+    sg.k = (sc.scrollHeight - sc.clientHeight) / Math.max(1, sc.clientHeight - r.height); bar.classList.add('on');
+  });
+  document.addEventListener('mousemove', function (ev) {
+    var d = sg && ev.clientY - sg.y;
+    if (!sg || (!sg.moved && Math.abs(d) < 5)) return;
+    sg.moved = true; sg.sc.scrollTop = sg.top + d * sg.k;
+  });
+  document.addEventListener('mouseup', function (ev) {
+    if (!sg) return;
+    if (sg.bar) sg.bar.classList.remove('on');
+    sgUp = sg.moved ? ev.timeStamp : -1; sg = null;
+  });
+  /* 끌어 굴린 끝의 클릭은 줄을 누른 것이 아니다 */
+  pop.addEventListener('click', function (ev) { if (sgUp >= 0 && ev.timeStamp - sgUp < 100) { ev.stopImmediatePropagation(); ev.preventDefault(); } sgUp = -1; }, true);
+  function popClose() {
+    if (pop.hidden) return;
+    pop.hidden = true; popAt = null; popSel = null; clearTimeout(popT);
+    pop.classList.remove('up'); pop.style.bottom = '';
+    keysOff(); sg = null;
+    var c = layer.querySelector('.open[data-d], .open[data-ipk], .open[data-rq], .open[data-rk]'); if (c) c.classList.remove('open');
+    fresh();
+  }
+  pop.addEventListener('click', function (ev) {
+    if (ev.target.closest('.pop-x')) { popClose(); return; }
+    var a = ev.target.closest('[data-rp]');
+    if (a && rs && live(rs)) ruleAct(a);
+  });
+  document.addEventListener('mousedown', function (ev) {
+    if (!pop.hidden && !ev.target.closest('#pop') && !ev.target.closest('#layer [data-d], #layer [data-ipk], #layer [data-rq], #layer [data-rk]')) popClose();
+  });
+
+  /* IP 칸 카드의 쪽 넘김(DeskW.ipPop · ipTurn — 자리가 10곳보다 많을 때). 넘기면 닫히는 때(1분)를 다시 잰다 (2026-12-04 고도화) */
+  pop.addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-ip]');
+    if (b && window.DeskW.ipTurn(pop, b.dataset.ip === 'next' ? 1 : -1)) { clearTimeout(popT); popT = setTimeout(popClose, 60 * 1000); }
+  });
+
+  /* ── 글자 치기 ── 규정 찾기 카드(초성 단추)가 떠 있는 동안 친 글로 거른다(2026-12-03 사용자 '타이핑 할 수 있는 길을 찾아줘 열심히').
+     설정 창의 글 칸(규정 주제 · PC 이름)도 같은 길로 받는다(T.ed — 2026-12-07).
+     Lively 는 기본 설정(배경화면 입력 = 마우스)에서 글쇠를 하나도 넘기지 않는다(공개 소스 WinDesktopCore.cs RawInput_KeyboardClickRaw). 글이 들어오는 길은 둘:
+     ② Lively 가 넘겨주는 글쇠 — Lively 설정 '배경화면 입력'을 '키보드'로 바꾼 PC(그 설정은 바탕화면 아이콘을 숨긴다).
+        입력기를 거치지 않은 영문 자리값만 온다 → 판이 두벌식으로 직접 짓는다(DeskW.hanKey · hanJoin). 한/영은 판이 따로 든다(han — 카드의 [한]/[A] · 한/영 글쇠).
+        윗글쇠는 눌림 · 뗌을 직접 센다(넘겨받은 글쇠는 shiftKey 가 안 맞을 수 있다 — 뗌을 놓쳐도 3초 뒤엔 풀린다).
+        넘겨받는 글쇠는 바탕화면에도 그대로 간다(그래서 Lively 가 그 설정에서 바탕화면 아이콘을 숨긴다)
+     ③ 진짜 입력기 — 브라우저로 따로 연 판 · 판이 진짜 초점을 얻은 때. 숨은 입력 칸(#kin)에 입력기가 지은 한글이 들어온다(input)
+     Lively 안에서는 ②와 ③이 한꺼번에 올 수 있다(Lively 2.2 부터 알려진 문제 — 글자가 두 번씩). 그래서 묶음 안에서는:
+     · 입력기가 받은 글쇠(keyCode 229)만 입력 칸에 맡기고, 그 밖의 글쇠는 전부 판이 받아 잠깐(45ms) 모았다가 쓴다
+     · 모은 글쇠 가운데 같은 자리 글쇠가 거의 같은 때(40ms 안) 입력기로도 갔으면 같은 누름이 두 길로 온 것 → 버린다(자리는 입력기 쪽 code 로 견준다)
+     · 같은 글쇠가 바로 잇달아 오면 하나만 쓴다 — 넘겨받은 글쇠는 code 가 비거나 엉뚱하다(늘 '확장 글쇠'로 실려 온다 → gen 거짓).
+       진짜와 넘겨받은 것이 짝이면 60ms 안(짝을 한 번 지었으면 그 글쇠와는 다시 짓지 않는다), 같은 길이면 20ms 안
+     · 진짜 입력기가 붙은 PC(입력기가 받은 글쇠를 한 번이라도 봤다 = imeSeen)에서 진짜 글쇠가 입력기를 안 거치고 오면 윈도우 입력기가 영문 상태다
+       → 판의 한/A 와 상관없이 영문 그대로 쓴다(안 그러면 한/영 글쇠를 눌러도 영문을 칠 길이 없다). 입력기를 본 적 없는 PC 는 예전 그대로 한/A 대로 */
+  function keysPut(me, s) { me.keys = s; me.all = false; me.exp = null; me.hits = me.idx ? window.DeskW.ruleMatch(me.idx, s) : []; ftCheck(me); }
+  /* 다 친 말(두 글자부터)이면 조문에서도 찾아 이름이 맞는 규정 아래에 보인다(me.ft — 2026-12-04 사용자 '운임을 쳤는데 왜 아무것도 안 나오지' → 12/8 '포털에서 검색하는것처럼').
+     치는 동안은 .35초 쉬었다 부른다(입력기가 짓는 도중의 '운이' 로 부르지 않게) */
+  var ftT = null;
+  function ftCheck(me) {
+    var q = window.DeskW.hanJoin(me.keys).replace(/\s+/g, ' ').trim();
+    if (!/^[가-힣A-Za-z0-9 ]+$/.test(q) || q.replace(/ /g, '').length < 2) { me.ft = null; return; }
+    if (me.ft && me.ft.q === q) return;
+    me.ft = { q: q, list: null }; clearTimeout(ftT); ftT = setTimeout(function () { ftGo(me); }, 350);
+  }
+  function ftGo(me) {
+    var F = me.ft;
+    clearTimeout(ftT);
+    if (!F || F.on || !live(me)) return;
+    function got(L) { var sc = scEl(); F.on = false; F.list = L; if (live(me) && me.ft === F && me.mode === 'key') ruleShow(sc ? sc.scrollTop : 0); }
+    F.on = true; F.list = null;
+    rpc('desk_rules', { p_key: KEY, p_q: F.q }).then(function (L) { got(Array.isArray(L) ? L : []); }, function () { got(false); });
+  }
+  function clean(s) { return String(s).replace(/[^가-힣ㄱ-ㅎㅏ-ㅣA-Za-z0-9 ]/g, '').replace(/^ +/, '').replace(/ {2,}/g, ' ').slice(0, 40); }
+  /* 친 글을 받는 곳 — 설정 창의 글 칸(T.ed) · 규정 찾기 카드(rs). 없으면 null */
+  function typing() { return T && T.ed ? T.ed : !pop.hidden && rs && live(rs) && rs.mode === 'key' ? rs : null; }
+  function kinSync() {
+    var me = typing(), box = me && me.f ? tn : pop; if (!me) return;
+    var v = window.DeskW.hanJoin(me.keys);
+    if (kin.value !== v) kin.value = v;
+    kin.style.left = box.style.left; kin.style.top = box.style.top;
+    if (document.activeElement !== kin) try { kin.focus({ preventScroll: true }); } catch (e) {}
+  }
+  function keysOff() { kin.blur(); kin.value = ''; pq = []; clearTimeout(pqT); pqT = null; seen = []; kinComp = kinEnter = false; }
+  function awake() { if (T && T.ed) { idle(); return; } clearTimeout(popT); popT = setTimeout(popClose, 180 * 1000); }
+  /* 설정 창의 글 칸 — 누르면 시작(이름은 지금 이름에서), Enter 나 다른 곳을 누르면 넣고, Esc 는 그만둔다.
+     T.ed = { f 'tag' 규정 주제 | 'name' PC 이름, keys 친 글, max 글자 수, pk · rk 규정 찾기 카드와 같다 } */
+  function plain(s) { return String(s).replace(/[<>"`\\]/g, ''); }
+  function edStart(f) {
+    if (T.ed && T.ed.f === f) { kinSync(); return; }
+    edEnd();
+    T.ed = { f: f, keys: f === 'name' ? T.S.name || '' : '', max: f === 'name' ? 20 : 12, pk: kbOn() && !imeSeen, rk: false };
+    paint(); kinSync();
+  }
+  function edEnd() {
+    if (!T || !T.ed) return;
+    if (pq.length) keyFlush();
+    var e = T.ed, D = window.DeskW, s = D.hanJoin(e.keys), done;
+    T.ed = null; keysOff();
+    if (e.f === 'tag') done = D.addTag(T.S, s);
+    else { s = plain(s).replace(/\s+/g, ' ').trim(); done = s !== T.S.name; T.S.name = s; }
+    if (done) { draw(); touch(); }
+  }
+  function enterGo() {
+    var f = T && T.ed && T.ed.f;
+    if (!f) { fxGo(); return; }
+    edEnd();
+    /* 주제는 이어서 또 치게(8개가 차면 칸이 없다) */
+    if (f === 'tag' && T.S.rtags.length < 8) edStart('tag'); else paint();
+  }
+  /* Enter — 맨 위 줄을 연다(이름에 맞는 규정 → 조문에서 찾은 곳), 줄이 아직 없으면 기다리지 않고 바로 찾는다 */
+  function fxGo() {
+    var a = pop.querySelector('[data-rp="t"], [data-rp="a"]');
+    if (a) ruleAct(a); else if (rs && live(rs)) ftGo(rs);
+  }
+  function codeOf(k) { return k >= 65 && k <= 90 ? 'Key' + String.fromCharCode(k) : k >= 48 && k <= 57 ? 'Digit' + (k - 48) : k >= 96 && k <= 105 ? 'Numpad' + (k - 96) : k === 32 ? 'Space' : k === 8 ? 'Backspace' : k === 13 ? 'Enter' : ''; }
+  /* 모아 둔 글쇠 쓰기 */
+  function keyFlush() {
+    var me = typing(), D = window.DeskW, L = pq, s, i, j, p, x, ch, dup, did = false, rk = !!(me && me.rk), max = me && me.max || 40;
+    pq = []; clearTimeout(pqT); pqT = null;
+    if (!me) return;
+    for (s = me.keys, i = 0; i < L.length; i++) {
+      p = L[i];
+      /* 입력기도 받은 누름인가 — 그러면 글자는 입력기가 넣는다 */
+      for (dup = false, j = 0; j < ime.length && !dup; j++) dup = Math.abs(p.t - ime[j].t) < 40 && (!ime[j].c || ime[j].c === p.c);
+      /* 같은 누름이 두 길로 왔나 — 방금 쓴 글쇠들과 견준다(빨리 굴려 치면 짝이 서로 엇갈려 온다) */
+      for (j = seen.length - 1; j >= 0 && !dup; j--) {
+        x = seen[j];
+        if (x.k !== p.k || Math.abs(p.t - x.t) >= 60) continue;
+        if (x.gen !== p.gen) { if (!x.twin) x.twin = dup = true; }
+        else if (Math.abs(p.t - x.t) < 20) dup = true;
+      }
+      if (dup) continue;
+      seen.push(p); if (seen.length > 6) seen.shift();
+      did = true; ch = '';
+      /* 지우기 — 낱자 하나씩. 판이 직접 짓는 PC(진짜 입력기를 본 적이 없다)에서는 앞 글자들을 지어 굳히고 맨 끝 글자만 풀어 낱자 하나를 지운다
+         (여비 → 여ㅂ · 읽 → 일 · 과 → 고 — 전엔 낱자 줄에서 하나만 떼어 남은 ㅂ 이 앞 글자 받침으로 붙어 '엽' 이 됐다, 2026-12-04 고도화).
+         진짜 입력기가 붙은 PC 는 윈도우가 하던 대로 굳은 글자를 통째로 지운다 */
+      if (p.k === 8) { if (imeSeen) s = s.slice(0, -1); else if (s) { x = D.hanJoin(s); s = x.slice(0, -1) + D.hanSplit(x.slice(-1)).slice(0, -1); } continue; }
+      if (p.k >= 65 && p.k <= 90) {
+        /* 진짜 입력기가 붙은 PC 에서 진짜 글쇠가 입력기를 안 거치고 왔으면(p.rk) 윈도우가 영문 상태다 → 한/A 와 상관없이 영문 그대로.
+           같은 누름의 넘겨받은 짝이 먼저 와 있었으면 뒤따라온 진짜 짝을 따른다 */
+        for (rk = p.rk, j = i + 1; !rk && j < L.length; j++) rk = L[j].rk && L[j].k === p.k && Math.abs(L[j].t - p.t) < 60;
+        ch = String.fromCharCode(p.up ? p.k : p.k + 32);
+        /* 낱자를 이어 붙일 때도 맨 끝의 굳은 글자는 풀어 둔다 — 초성 단추를 눌렀다 지운 뒤 이어 쳐도 '가' + ㄱ 이 '각' 이 되게(안 풀면 '가ㄱ' 으로 남는다).
+           풀기와 붙이기는 한 걸음으로. 40자 한도는 낱자 수가 아니라 지은 글자 수로 잰다(낱자로 재면 20글자 남짓에서 '연구장ㅂ' 처럼 잘렸다 — 2026-12-04 고도화).
+           진짜 입력기가 붙은 PC 에서는 풀지 않는다(입력기가 굳힌 글자를 판이 다시 열지 않는다) */
+        if (han && !rk) { ch = D.hanKey(ch); if (!imeSeen) { if (D.hanJoin(D.hanOpen(s) + ch).length <= max) s = D.hanOpen(s) + ch; ch = ''; } }
+      }
+      else if (p.k >= 48 && p.k <= 57) ch = p.up ? '' : String.fromCharCode(p.k);
+      else if (p.k >= 96 && p.k <= 105) ch = String.fromCharCode(p.k - 48);
+      else if (p.k === 32) ch = s && s.slice(-1) !== ' ' ? ' ' : '';
+      if (ch && D.hanJoin(s + ch).length <= max) s += ch;
+    }
+    if (!did) return;
+    me.pk = me.live = true; me.rk = rk; awake();
+    if (me.f) { me.keys = s; paint(); }
+    else { if (s !== me.keys) keysPut(me, s); ruleShow(); }
+    kinSync();
+  }
+  /* 카드 · 설정 창 안을 눌러도 숨은 입력 칸이 초점을 잃지 않게 */
+  tn.addEventListener('mousedown', function (ev) { if (T && T.ed) ev.preventDefault(); });
+  pop.addEventListener('mousedown', function (ev) { if (rs && live(rs) && rs.mode === 'key') ev.preventDefault(); });
+  window.addEventListener('keydown', function (ev) {
+    var me = rs, k = ev.keyCode, enter = k === 13 || ev.code === 'Enter' || ev.code === 'NumpadEnter';
+    /* 묶음 안에 글쇠가 왔다 = Lively 가 글쇠를 넘기는 PC — 적어 두고, 떠 있는 규정 찾기 카드도 바로 키보드 모양으로 */
+    if (shell === 'v2' && !kbd) { kbSet(true); if (me && live(me) && me.mode === 'key') { me.live = true; ruleShow(); } }
+    /* Esc — 떠 있는 카드(어느 카드든)를 먼저, 카드가 없으면 설정 창을 닫는다(값은 이미 저장돼 잃는 것이 없다) (2026-12-04 고도화) */
+    if (k === 27) { if (askId) { askShut(); return; } if (!pop.hidden) { popClose(); return; } if (T && T.ed) { T.ed = null; keysOff(); paint(); return; } if (T) { tuneClose(); return; } }
+    /* 규정 카드 굴리기 · 전문의 다음 곳(Enter) */
+    if (me && live(me) && !(T && T.ed) && scKey(enter ? 13 : k, ev)) { ev.preventDefault(); return; }
+    /* 규정 찾기 카드 · 설정 창의 글 칸에서만 — 주제 카드 · 달력 · IP 카드는 글쇠를 안 받는다(예전 그대로) */
+    me = typing(); if (!me) return;
+    if (!enter) kinEnter = false;
+    if (k === 16) { shiftAt = Date.now(); return; }
+    /* Ctrl · Alt · 윈도우 글쇠도 눌림 · 뗌을 직접 센다 — 넘겨받은 글쇠는 ctrlKey 들이 안 맞아, 그냥 두면 Ctrl+C 가 'ㅊ' 으로 찍힌다(뗌을 놓쳐도 3초 뒤엔 풀린다) */
+    if (k === 17 || k === 18 || k === 91 || k === 92) { modAt = Date.now(); return; }
+    if (k === 21) {
+      /* 한/영 — 판이 직접 지을 때만 쓴다. 먼저 와 있던 글쇠는 바꾸기 전 것으로 쓰고, 같은 누름이 두 길로 와도 한 번만 바꾼다 */
+      if (shell === 'v2' && ev.timeStamp - hanAt > 60) { if (pq.length) keyFlush(); hanAt = ev.timeStamp; han = !han; if (me.f) paint(); else if (me.pk) ruleShow(); }
+      return;
+    }
+    if (ev.ctrlKey || ev.altKey || ev.metaKey || (k >= 112 && k <= 123)) return;
+    /* 묶음 안: 방금 Ctrl · Alt · 윈도우 글쇠가 눌렸으면 단축 글쇠다 — 쓰지 않고, 숨은 입력 칸에도 안 들어가게 막는다 */
+    if (shell === 'v2' && modAt > 0 && Date.now() - modAt < 3000) { ev.preventDefault(); return; }
+    /* 입력기가 받은 글쇠 — 글자는 input 으로 온다. 먼저 와 있던 글쇠는 차례가 바뀌지 않게 지금 쓴다(이 누름의 짝이면 keyFlush 가 버린다).
+       묶음 안에서는 229 만 입력기 것으로 본다 — 짓는 중에 넘겨받은 글쇠(229 가 아니다)를 그냥 두면 영문 글자가 입력 칸에 끼어든다 */
+    if (k === 229 || (ev.isComposing && shell !== 'v2')) {
+      if (k === 229) imeSeen = true;
+      ime.push({ t: ev.timeStamp, c: ev.code }); if (ime.length > 3) ime.shift();
+      if (pq.length) keyFlush();
+      if (enter) kinEnter = true;
+      return;
+    }
+    var exp = codeOf(k);
+    /* 그 밖의 글쇠(문장부호 · 화살표 …)는 쓰지 않는다 — 숨은 입력 칸에도 안 들어가게 */
+    if (!exp) { ev.preventDefault(); return; }
+    if (shell !== 'v2') {
+      /* 브라우저로 따로 연 판 — 글자는 숨은 입력 칸이 받는다 */
+      if (k === 13) { ev.preventDefault(); enterGo(); }
+      else if (document.activeElement !== kin) kinSync();
+      return;
+    }
+    ev.preventDefault();
+    if (k === 13) { if (pq.length) keyFlush(); enterGo(); return; }
+    /* rk — 진짜 입력기가 붙어 있는데 진짜 글쇠(code 가 맞다)가 입력기를 안 거치고 왔다 = 윈도우 입력기가 영문 상태 → keyFlush 가 영문 그대로 쓴다.
+       입력기를 본 적 없는 PC(넘겨받는 글쇠뿐)는 여기 안 걸린다 — 늘 판의 한/A 대로 짓는다 */
+    pq.push({ k: k, c: exp, up: ev.shiftKey || (shiftAt > 0 && Date.now() - shiftAt < 3000), gen: ev.code === exp, rk: imeSeen && k >= 65 && k <= 90 && ev.code === exp, t: ev.timeStamp });
+    if (!pqT) pqT = setTimeout(keyFlush, 45);
+  }, true);
+  window.addEventListener('keyup', function (ev) { var k = ev.keyCode; if (k === 16) shiftAt = 0; else if (k === 17 || k === 18 || k === 91 || k === 92) modAt = 0; }, true);
+  kin.addEventListener('input', function (ev) {
+    var me = typing();
+    if (!me) return;
+    me.pk = false; me.live = true; awake();
+    if (me.f) { me.keys = plain(kin.value).slice(0, me.max); paint(); }
+    else { keysPut(me, clean(kin.value)); ruleShow(); }
+    /* 쓰지 않는 글자(문장부호 …)가 숨은 칸에 남으면 지울 때 헛돈다 → 걷는다. 입력기가 한글을 짓는 중에는 건드리지 않는다 */
+    if (!ev.isComposing && !kinComp) kinSync();
+  });
+  kin.addEventListener('compositionstart', function () { kinComp = true; });
+  /* 다 지어진 뒤 — 짓는 사이 끼어든 글자를 걷고, 짓다가 누른 Enter 는 이제 친다(다음 글자를 바로 짓기 시작했으면 그대로 둔다) */
+  kin.addEventListener('compositionend', function () {
+    var go = kinEnter;
+    kinComp = kinEnter = false;
+    setTimeout(function () {
+      if (kinComp || !typing()) return;
+      kinSync();
+      if (go) enterGo();
+    }, 0);
+  });
+
+  /* ── 설정을 진짜 창으로 ── (2026-12-07 사용자 '설정창 열면 항상 다른 창 뒤에 숨는데 필요할때 위로 올라오게 하고싶어')
+     바탕화면에 그린 설정 창은 바탕화면의 일부라 늘 다른 창 뒤에 있다 → 설정 창 머리 줄의 '맨 앞 창으로'를 누르면(front) panel.html 을 진짜 창으로 띄운다. 작업 표시줄에 나와 앞으로 부를 수 있고, 한글 입력기 · 휠도 된다.
+     닫기 = 그 창의 ✕ · 톱니를 한 번 더 · 바탕화면 빈 곳(톱니를 한 번 더 누르면 이 창이 뜨던 것은 걷었다 — 2026-12-08 사용자 '쉽게 안꺼진다 · 설정버튼을 한번 더누르면 꺼지게').
+     처음부터 띄우지 않는 건 주소 줄 때문 — WebView2 가 띄우는 창의 주소 줄은 페이지가 없앨 수 없다(2026-12-07 사용자 '주소있는 새창으로 뜨는게 안예쁘다 옛날컴퓨터같다').
+     창은 그리기와 누름 전하기만 한다 — 값 · 저장은 이 판이(같은 주소끼리의 postMessage · 열쇠는 그 창에 안 간다).
+     여는 건 숨은 틀이 한다 — Lively 는 '사용자가 누른' 새 창을 기본 브라우저로 넘기는데(공개 소스 Lively.Player.WebView2/Form1.cs NewWindowRequested → IsUserInitiated),
+     기본 브라우저로 간 창은 이 판과 말을 주고받을 수 없다. 샌드박스 틀은 주소가 달라(opaque) 판의 누름이 번지지 않으므로, 거기서 연 창은 '누르지 않은 새 창'이 되어
+     WebView2 가 제 창으로 띄운다. 그 창의 opener 는 틀, opener.parent 가 이 판이다.
+     T.win = null 바탕화면에 그린다(처음) · 'wait' 여는 중 · 'on' 떴다. 2.5초 안에 창이 말을 걸지 않으면 바탕화면에 그리고, 늦게라도 뜨면 그 창으로 바꾼다.
+     틀이 창을 못 열었다고 한 PC(winBad)는 판이 다시 열릴 때까지 바탕화면에 그린다.
+     WIN = 창 안쪽 크기 + 테두리 · 제목 줄 · 주소 줄(Lively 안에서 잰 값) */
+  var WIN = { w: 560, h: 520, ex: 16, ey: 72 };
+  var opF = null, opUp = false, opAsk = null, panW = null, winBad = false, winT = null, winI = null, winHit = false, winUp = -1;
+  function winLive() { try { if (panW && panW.closed) panW = null; } catch (e) { panW = null; } return panW; }
+  function winSay(m) { if (!winLive()) return; m.desk = 'set'; try { panW.postMessage(m, location.origin); } catch (e) { panW = null; } }
+  function winDo(m) { if (opUp) opF.contentWindow.postMessage(m, '*'); else opAsk = m; }
+  function winFrame() {
+    if (opF) return;
+    opF = document.createElement('iframe');
+    opF.setAttribute('sandbox', 'allow-scripts allow-popups allow-popups-to-escape-sandbox');
+    opF.setAttribute('aria-hidden', 'true'); opF.tabIndex = -1;
+    opF.style.cssText = 'position:absolute;left:0;top:0;width:0;height:0;border:0;visibility:hidden';
+    /* 여는 주소는 틀 안에 박아 둔다(이 판 옆의 panel.html — 열쇠가 든 # 뒤는 떨어진다). 판은 자리 · 크기만 보낸다. 창을 앞으로 부를 수 있는 건 연 쪽뿐이라 그것도 틀이 한다 */
+    opF.srcdoc = '<!doctype html><scr' + 'ipt>var U=' + JSON.stringify(new URL('panel.html', location.href).href).replace(/</g, '\\u003c')
+      + ',W=null;onmessage=function(e){var m=e.data;if(e.source!==parent||!m)return;'
+      + 'if(typeof m.feat==="string"){try{W=open(U+"?t="+Date.now(),"_blank",m.feat)}catch(x){W=null}parent.postMessage({desk:"setOpen",ok:!!W},"*")}'
+      + 'try{if(W&&!W.closed){if(m.close){W.close();W=null}else W.focus()}}catch(x){}};parent.postMessage({desk:"setOpen",up:1},"*")</scr' + 'ipt>';
+    document.body.appendChild(opF);
+  }
+  function winOpen(ev) {
+    var p = place(true), ox = ev && ev.screenX != null ? ev.screenX - ev.clientX : 0, oy = ev && ev.screenY != null ? ev.screenY - ev.clientY : 0;
+    winFrame();
+    clearTimeout(winT); winT = setTimeout(winBack, 2500);
+    /* 창에 띄울 쪽을 받을 수 있을 때만 연다 — 서버에 안 닿는데 열면 '이 페이지에 연결할 수 없습니다' 창이 떴다(2026-12-08 사용자 그림). 안 닿으면 바탕화면에 그린다 */
+    fetch('panel.html', { method: 'HEAD', cache: 'no-store' }).then(function (r) {
+      if (!r.ok) winBack();
+      else if (T && T.win === 'wait') winDo({ feat: 'popup,width=' + WIN.w + ',height=' + WIN.h + ',left=' + Math.round(ox + p.x) + ',top=' + Math.round(oy + p.y) });
+    }).catch(winBack);
+  }
+  /* 못 띄웠다 — 바탕화면에 그린다 */
+  function winBack() { clearTimeout(winT); if (T && T.win === 'wait') { T.win = null; paint(true); idle(); if (T.typ) edStart(T.typ); T.typ = ''; } }
+  function winShut() { clearTimeout(winT); clearInterval(winI); winSay({ close: 1 }); panW = null; if (opF) winDo({ close: 1 }); }
+  /* 설정 창을 누른 것이면 판은 모른 척한다 — Lively 는 바탕화면이 맨 앞일 때의 누름을 그 밑의 판에도 넘긴다
+     (누르는 순간엔 창이 아직 앞에 없다 · 뗌은 안 온다 — 아래 '첫 클릭'의 거울). 그대로 두면 창 밑에 있는 위젯이 같이 눌린다.
+     삼킨 누름의 짝(뗌 · 클릭)이 오는 곳에서는 그것도 삼킨다 — 아래 '첫 클릭'이 짝 없는 뗌으로 보고 그 자리에 누름을 지어 보내지 않게 */
+  ['mousedown', 'mouseup', 'click'].forEach(function (t) {
+    window.addEventListener(t, function (ev) {
+      if (!ev.isTrusted) return;
+      var w = winLive(), hit = false;
+      if (w) try { hit = ev.screenX >= w.screenX && ev.screenX < w.screenX + w.outerWidth && ev.screenY >= w.screenY && ev.screenY < w.screenY + w.outerHeight; } catch (e) {}
+      if (t === 'mousedown') winHit = hit;
+      else if (t === 'mouseup') { hit = hit && winHit; winHit = false; winUp = hit ? ev.timeStamp : -1; }
+      else { hit = winUp >= 0 && ev.timeStamp - winUp < 100; winUp = -1; }
+      if (hit) { ev.stopImmediatePropagation(); ev.preventDefault(); }
+    }, true);
+  });
+  /* 숨은 틀 · 설정 창이 보낸 말이면 여기서 다 받는다(true) */
+  function winMsg(ev) {
+    var m = ev.data, D = window.DeskW, s;
+    if (!m) return false;
+    if (opF && ev.source === opF.contentWindow) {
+      if (m.desk === 'setOpen') {
+        if (m.up) { opUp = true; if (opAsk) { winDo(opAsk); opAsk = null; } }
+        else if (!m.ok) { winBad = true; winBack(); }
+      }
+      return true;
+    }
+    if (m.desk !== 'set' || ev.origin !== location.origin || !ev.source) return false;
+    if (m.bye) { if (ev.source === panW) { panW = null; if (T && T.win) tuneClose(); } return true; }
+    /* 설정을 닫은 뒤에 뜬 창은 닫는다(설정이 다른 모니터로 넘어갔어도) */
+    if (!T || T.far) { try { ev.source.postMessage({ desk: 'set', close: 1 }, location.origin); } catch (e) {} return true; }
+    if (panW !== ev.source) {
+      panW = ev.source; clearTimeout(winT); clearInterval(winI);
+      winI = setInterval(function () { if (!winLive()) tuneClose(); }, 500);
+      edEnd(); T.win = 'on'; tn.hidden = true;
+    }
+    idle();
+    /* 설정 창을 눌렀다 → 그 밑의 위젯은 잡은 것이 아니다(창이 다른 모니터 위에 있을 수 있다 — 그 판에는 창 자리를 몰라 위처럼 삼키지 못한다) */
+    if (m.hold) { letGo(); monSay({ t: 'hold' }); }
+    else if (m.hello) { paint(); if (T.typ) winSay({ typ: T.typ }); T.typ = ''; }
+    else if (m.press) press(m.press);
+    else if (typeof m.tag === 'string') { if (D.addTag(T.S, m.tag)) { draw(); touch(); } paint(); }
+    else if (m.f === 'name' && typeof m.v === 'string') {
+      s = plain(m.v).slice(0, 20); if (m.end) s = s.replace(/\s+/g, ' ').trim();
+      if (s !== T.S.name) { T.S.name = s; touch(); }
+      if (m.end) paint();
+    }
+    else if (m.f === 'bgc' && /^#[0-9a-f]{6}$/i.test(m.v)) { if (m.v !== T.S.bgc) { T.S.bgc = m.v; draw(); touch(); } if (m.end) paint(); }
+    return true;
+  }
+
+  /* ── 모니터 ── (2026-12-07 사용자 'lively 안 들어가고 위젯창의 설정에서 다른모니터에 위젯띄우기 쉽게' → '위젯창을 잡고 옮겨서 다른 모니터위로 올리고싶어')
+     Lively 의 배치 방식이 '복제'면 모니터마다 이 판이 하나씩 뜬다(모니터마다 따로 걸어도 같다). 판마다 제 모니터 몫의 위젯만 그린다(widgets.js '모니터').
+     판들은 서로 다른 프로그램이나 마찬가지다 — Lively 는 '복제'여도 판마다 저장 폴더를 새로 만들어(로그 'Setting UserData path: …\\CEF\\<무작위>') 자물쇠 · 저장소 · BroadcastChannel 로는 서로 안 보인다
+     → 포털의 실시간 연결(Supabase Realtime)로 잇는다. 같은 열쇠의 판들이 한 방에 모여, 방에 있는 판들 = 지금 떠 있는 모니터들이다. 표 · DB 는 안 쓴다.
+     방 이름은 열쇠에서 뒤섞어 만든다(열쇠는 보내지 않는다 · 열쇠를 모르면 이름을 못 만든다). 오가는 값은 꾸민 값(fix 로 거른다) · 위젯 id · 잡은 자리뿐이다.
+     자리(왼쪽 · 위)는 100px 이 안 넘으면 안 적는다 — 주 모니터는 0,0 이고 작업 표시줄이 옆에 있어도 그만큼이다.
+     - 설정을 열면 다른 모니터의 판도 같이 조절 중이 된다(T.far = 설정 창이 떠 있는 모니터) — 거기 위젯도 바로 고르고 · 끌고 · 키운다. 설정 창은 처음 연 모니터에 하나.
+     - 끌다가 마우스가 다른 모니터로 넘어가면 그 모니터의 판이 이어받는다(come): Lively 는 마우스를 그 밑에 있는 판에만 넘긴다(공개 소스 Core/WinDesktopCore.cs ForwardMouseToWallpapers) —
+       움직임도 뗌도 넘어간 쪽에 온다. 처음 판은 위젯을 감추고(away) 기다리다가, 놓았다는 말(edit)이 오면 끝낸다.
+     오가는 말 { t, by 보낸 모니터 }: edit 조절 중인 값 전부(S · sec 고른 것 · host 설정 창이 있는 모니터 · bare 설정 창 없이) · shut 설정 닫음 · drag 끌기 시작(id · gx · gy 잡은 자리) · over 끌던 위젯이 이제 여기 있다 · front 설정 창을 앞으로 · hold 설정 창을 눌렀다 · cfg 저장했다.
+     monMe 이 모니터 · monIn 방에 있는 모니터들 · gone 방금 나간 모니터와 그때 · joinAt 방에 들어간 때(0 = 아직). 나간 지 1분이 안 된 모니터 · 들어간 지 1분이 안 됐거나 못 들어갔으면 적어 둔 모니터(S.mons)도
+     있는 것으로 친다 — 판들이 차례로 뜨거나 잠깐 끊긴 사이 위젯이 다른 모니터로 튀지 않게 */
+  var MGRACE = 60 * 1000, RT = API.replace(/^http/, 'ws').replace('rest/v1/rpc/', 'realtime/v1/websocket?vsn=1.0.0&apikey=' + ANON), ROOM = 'realtime:desk-' + mix(KEY);
+  var monMe = '', monWas = '', monIn = {}, gone = {}, joinAt = 0, ws = null, wsN = 0, wsRef = 0, wsT = null, wsI = null, wsWait = false;
+  function mix(s) {
+    for (var out = '', j = 1, i, h; j <= 4; j++) {
+      for (h = Math.imul(j, 0x9e3779b1) ^ 0x811c9dc5, i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+      h = Math.imul(h ^ h >>> 16, 0x85ebca6b); h = Math.imul(h ^ h >>> 13, 0xc2b2ae35); out += ((h ^ h >>> 16) >>> 0).toString(36);
+    }
+    return out;
+  }
+  function monJoin() {
+    var s = window.screen, x = Math.round(+s.availLeft || 0), y = Math.round(+s.availTop || 0);
+    var id = shell !== 'v2' || V.mini || !KEY || !window.WebSocket ? '' : window.innerWidth + 'x' + window.innerHeight + (Math.abs(x) > 100 || Math.abs(y) > 100 ? '_' + x + '_' + y : '');
+    if (id && !window.DeskW.MON.test(id)) id = '';
+    if (id === monMe) return;
+    monMe = id; monIn = {}; gone = {}; wsShut(); if (id) wsOpen();
+  }
+  function wsShut() { var s = ws; ws = null; joinAt = 0; clearTimeout(wsT); clearInterval(wsI); if (s) try { s.close(); } catch (e) {} }
+  function wsPut(event, payload, topic) { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ topic: topic || ROOM, event: event, payload: payload, ref: String(++wsRef), join_ref: '1' })); }
+  /* 방에 들어간다. 끊기면 2 · 4 · 8 … 최대 60초 뒤 다시 — 25초마다 살아 있나 물어, 다음 물음까지 답이 없으면 끊긴 것으로 본다(PC 가 잠들었다 깼다) */
+  function wsOpen() {
+    var s;
+    wsShut();
+    function lost() { if (ws !== s) return; wsShut(); wsT = setTimeout(wsOpen, Math.min(60 * 1000, 2000 * Math.pow(2, wsN++))); }
+    try { s = ws = new WebSocket(RT); } catch (e) { return; }
+    s.onclose = lost;
+    s.onopen = function () {
+      if (ws !== s) return;
+      wsRef = 0; wsWait = false;
+      wsPut('phx_join', { config: { broadcast: { ack: false, self: false }, presence: { key: monMe, enabled: true }, private: false }, access_token: ANON });
+      wsI = setInterval(function () { if (wsWait) { lost(); return; } wsWait = true; wsPut('heartbeat', {}, 'phoenix'); }, 25 * 1000);
+    };
+    s.onmessage = function (ev) {
+      var m, p;
+      if (ws !== s) return;
+      try { m = JSON.parse(ev.data); } catch (e) { return; }
+      p = m && m.payload || {};
+      if (m.topic === 'phoenix') wsWait = false;
+      else if (m.topic !== ROOM) return;
+      else if (m.event === 'phx_error' || m.event === 'phx_close') lost();
+      else if (m.event === 'phx_reply' && m.ref === '1') {
+        if (p.status !== 'ok') { lost(); return; }
+        joinAt = Date.now(); wsN = 0; wsPut('presence', { type: 'presence', event: 'track', payload: { on: 1 } });
+      }
+      else if (m.event === 'presence_state') monSeen(p, null);
+      else if (m.event === 'presence_diff') monSeen(p.joins || {}, p.leaves || {});
+      else if (m.event === 'broadcast' && p.event === 'desk' && p.payload && started) monHear(p.payload);
+    };
+  }
+  /* 누가 들어오고 나갔나(outs 가 null 이면 ins 가 방의 전부) — 같은 모니터가 끊겼다 다시 들어오면 잠깐 둘이라 들어온 표(phx_ref)로 센다 */
+  function monSeen(ins, outs) {
+    var was = Object.keys(monIn), came = false;
+    if (!outs) monIn = {};
+    Object.keys(ins).forEach(function (id) {
+      if (!window.DeskW.MON.test(id)) return;
+      if (was.indexOf(id) < 0 && id !== monMe) came = true;
+      monIn[id] = monIn[id] || {}; (ins[id].metas || []).forEach(function (t) { monIn[id][t.phx_ref] = 1; }); delete gone[id];
+    });
+    Object.keys(outs || {}).forEach(function (id) { if (monIn[id]) (outs[id].metas || []).forEach(function (t) { delete monIn[id][t.phx_ref]; }); if (monIn[id] && !Object.keys(monIn[id]).length) delete monIn[id]; });
+    was.forEach(function (id) { if (!monIn[id]) gone[id] = Date.now(); });
+    /* 설정 창이 있던 판이 사라졌다 · 늦게 뜬 판에게 조절 중인 값을 알린다 */
+    if (T && T.far && gone[T.far]) tuneClose();
+    else if (T && !T.far && came && !T.drag) share();
+    monSync();
+  }
+  function monSay(m) { if (joinAt && Object.keys(monIn).some(function (id) { return id !== monMe; })) { m.by = monMe; wsPut('broadcast', { type: 'broadcast', event: 'desk', payload: m }); } }
+  function share() { if (T) monSay({ t: 'edit', S: T.S, sec: T.sec, host: T.far || monMe, bare: !!T.bare }); }
+  function monHear(m) {
+    var D = window.DeskW, g = T && T.drag, S;
+    if (!feed || state === 'badkey' || typeof m.by !== 'string') return;
+    /* 방금 켠 위젯이면 여기도 그 데이터를 받는다 */
+    if (m.t === 'cfg') { if (!T) tick(); else if (lacks()) load(); }
+    else if (m.t === 'edit' && m.S && typeof m.host === 'string' && typeof m.sec === 'string') {
+      /* 여기서 이미 닫은 설정이다 */
+      if (m.host === monMe && (!T || T.far)) { monSay({ t: 'shut' }); return; }
+      S = D.fix(m.S, feed.can);
+      if (!T) tuneOn(S, m.sec, m.host);
+      else {
+        /* 두 곳에서 열렸으면 나중에 연 곳 */
+        if (m.host !== monMe) { if (!T.far) { edEnd(); winShut(); tn.hidden = true; T.win = 'far'; T.bare = false; } T.far = m.host; }
+        /* 끌던 위젯을 다른 모니터에 놓았다 — 누름의 짝(뗌)은 거기로 갔다 */
+        if (g) downSeen = false;
+        T.drag = T.rz = T.come = null; T.hz = ''; delete dk.dataset.rzc; ghost(null);
+        T.S = S; T.sec = m.sec; hereId();
+      }
+      /* 설정 창 없이 옮기는 중인 것도 같이 — 어느 모니터의 빈 곳 · 옮기기 단추를 눌러도 꺼진다 */
+      if (T.far) T.bare = !!m.bare;
+      feed.cfg = D.clone(S);
+      idle(); draw(); paint();
+    }
+    else if (!T) return;
+    else if (m.t === 'shut') { if (T.far === m.by || T.bare) tuneClose(); }
+    else if (m.t === 'front') { if (T.win === 'on') winDo({ front: 1 }); }
+    else if (m.t === 'hold') letGo();
+    else if (m.t === 'drag') { if (!g && T.S.w[m.id] && isFinite(m.gx) && isFinite(m.gy)) T.come = { id: m.id, gx: +m.gx, gy: +m.gy, at: Date.now() }; }
+    else if (m.t === 'over' && g && g.moved) {
+      ghost(null);
+      if (g.guest) { T.drag = null; T.come = { id: g.id, gx: g.gx, gy: g.gy, at: Date.now() }; draw(); }
+      else { g.away = true; g.el.style.visibility = 'hidden'; tell(T.S, boxes()); }
+    }
+  }
+  /* 설정 창을 옆에 붙여 둔 위젯이 꺼졌거나 지워졌으면(다른 모니터로 갔으면) 남은 것으로 */
+  function hereId() {
+    var here = T.S.order.filter(function (i) { return T.S.w[i].on && window.DeskW.onMon(T.S.w[i], mon(T.S)); });
+    if (here.indexOf(T.id) < 0) T.id = here[0];
+  }
+  /* 잡은 것을 그 자리에 되돌린다 */
+  function letGo() {
+    var g = T && T.drag; if (!g) return;
+    T.drag = null; downSeen = false; ghost(null); draw(); paint(); if (g.moved) share();
+  }
+  /* 떠 있는 모니터가 달라졌으면 다시 그린다 */
+  function monSync() {
+    if (!monMe || !started) return;
+    var m = mon(T ? T.S : window.DeskW.fix(feed && feed.cfg, feed && feed.can)), k = m.list.join();
+    if (k === monWas) return;
+    monWas = k; draw(); if (T && !T.drag && !T.rz) paint('soft');
+  }
+  /* 이 판이 그릴 몫 — 모르면 null(모두 그린다) */
+  function mon(S) {
+    if (!monMe) return null;
+    var now = Date.now(), L = [monMe];
+    function add(id) { if (L.indexOf(id) < 0) L.push(id); }
+    Object.keys(monIn).forEach(add);
+    Object.keys(gone).forEach(function (id) { if (now - gone[id] < MGRACE) add(id); });
+    if (!joinAt || now - joinAt < MGRACE) S.mons.forEach(add);
+    return { me: monMe, list: L.sort() };
+  }
+  /* 화면 크기를 포털에 알릴 판 — 여럿이면 주 모니터 하나만(아직 모르면 자리가 안 적힌 것) */
+  function monMain() { return !monMe || (joinAt ? window.DeskW.monHome(Object.keys(monIn).concat(monMe).sort()).indexOf(monMe) >= 0 : monMe.indexOf('_') < 0); }
+
+  /* ── 첫 클릭 ── 다른 창을 쓰다 위젯을 누르면 한 번 더 눌러야 했다(2026-12-03 사용자 '바로 선택되게').
+     Lively 는 맨 앞 창이 바탕화면일 때만 누름 · 뗌을 판에 넘긴다(공개 소스 Core/WinDesktopCore.cs RawInput_MouseDownRaw · IsDesktop) —
+     첫 누름은 바탕화면을 앞으로 가져오는 데 쓰여 판에 안 오고, 그사이 바탕화면이 앞으로 와서 뗌만 온다.
+     → 누름 없이 온 뗌이면 그 자리에서 누름을 지어 보내고(바깥 누름으로 닫기 · 위젯 고르기 · 줄 누르기), 진짜 뗌이 지나간 뒤 클릭을 보낸다.
+     묶음 안에서만 — 브라우저로 따로 열었을 땐 창 밖에서 눌러 안에서 뗀 것일 수 있다 */
+  var downSeen = false, orph = false;
+  window.addEventListener('mousedown', function (ev) { if (ev.isTrusted) downSeen = true; }, true);
+  window.addEventListener('mouseup', function (ev) {
+    if (!ev.isTrusted || ev.button > 0) return;
+    var orphan = !downSeen;
+    downSeen = false;
+    /* 다른 모니터에서 끌고 와 여기서 놓은 뗌은 짝이 거기 있다 */
+    if (!orphan || shell !== 'v2' || (T && (T.drag || T.come))) return;
+    var el = ev.target, o = { bubbles: true, cancelable: true, view: window, button: 0, clientX: ev.clientX, clientY: ev.clientY, screenX: ev.screenX, screenY: ev.screenY };
+    /* orph = 지어 보낸 누름 — 조절 중 빈 곳이면 닫지 않는다(끌었다 놓은 자리일 수 있다) */
+    orph = true;
+    try { el.dispatchEvent(new MouseEvent('mousedown', o)); } finally { orph = false; }
+    setTimeout(function () { if (el.isConnected) el.dispatchEvent(new MouseEvent('click', o)); }, 0);
+  }, true);
+
+  function start() {
+    if (started) return;
+    started = true;
+    if (shell === 'v2') winFrame();
+    /* 캐시에 든 값으로 먼저 그린다 — 그게 깨져 있으면 버리고 받기 · 시계는 그대로 건다 (2026-12-04 고도화) */
+    view(); monJoin();
+    try { draw(); } catch (e) { try { localStorage.removeItem(CACHE); } catch (e2) {} feed = null; okAt = null; }
+    load();
+    checkVer();
+    /* 받을 때마다 다시 그리므로 지난 일정 흐리게 · 다음 일정 진하게 · 날짜 바뀜도 같이 된다 */
+    setInterval(load, EVERY);
+    setInterval(tick, TICK);
+    setInterval(checkVer, VER);
+    /* 망이 돌아오면 바로 받는다 (2026-12-04 고도화) */
+    window.addEventListener('online', function () { load(); if (monMe && !joinAt) { wsN = 0; wsOpen(); } });
+    window.addEventListener('resize', function () { view(); monJoin(); popClose(); draw(); if (T) paint(true); });
+    fetch('holidays.json').then(function (r) { return r.ok ? r.json() : null; }).then(function (j) { window.DeskW.setHolidays(j); draw(); }).catch(function () {});
+    /* 글꼴이 늦게 오면 위젯 높이가 달라진다 — 다 받으면 다시 놓는다. 아이콘 글꼴을 못 받았으면 아이콘 자리를 비워 둔다(1분 뒤 다시) */
+    if (document.fonts) {
+      if (document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', draw);
+      (function icons() {
+        document.fonts.load('24px "Material Symbols Rounded"').then(function (a) {
+          if (a && a.length) { dk.classList.add('icons-ok'); draw(); } else setTimeout(icons, 60 * 1000);
+        }, function () { setTimeout(icons, 60 * 1000); });
+      })();
+    } else dk.classList.add('icons-ok');
+  }
+
+  window.addEventListener('message', function (ev) {
+    if (winMsg(ev)) return;
+    if (SOLO || ev.source !== window.parent || !ev.data) return;
+    var m = ev.data;
+    if (m.desk === 'shell' && m.v >= 2) { lastBg = lastGlass = ''; if (shell !== 'v2') { shell = 'v2'; document.body.classList.remove('legacy'); dk.classList.add('by-shell'); if (started) { load(); draw(); } else boot(); } }
+    else if (m.desk === 'avail' && shell === 'wait') { shell = 'legacy'; document.body.classList.add('legacy'); draw(); }
+  });
+
+  /* 그리는 코드 · 모양은 켤 때마다 새로 받는다(오래된 사본으로 뜨지 않게 — 위 checkVer 의 기준도 그래야 맞다) */
+  var bust = '?t=' + Date.now(), ready = 0;
+  function boot() { if (ready === 2 && shell !== 'wait' && shell !== 'legacy') start(); }
+  /* 모양을 못 받아도 판은 바로 띄우고(ready), 모양만 그림 코드처럼 다시 붙인다 — 받아지면 다시 그린다(모양 없이 남지 않게) (2026-12-04 고도화) */
+  var cssN = 0, cssIn = false;
+  function addCss(src) {
+    var css = document.createElement('link'); css.rel = 'stylesheet'; css.href = src;
+    css.onload = function () { if (!cssIn) { cssIn = true; ready++; boot(); } else if (started) draw(); };
+    css.onerror = function () { if (!cssIn) { cssIn = true; ready++; boot(); } css.remove(); setTimeout(function () { addCss('widgets.css?t=' + Date.now()); }, Math.min(30 * 1000 * Math.pow(2, cssN++), 5 * 60 * 1000)); };
+    document.head.appendChild(css);
+  }
+  /* 그리는 코드를 못 받으면 쪽을 새로 고치지 않고 그 파일만 다시 붙인다(30초 · 1분 · 2분 … 최대 5분) — 끊긴 채 새로 고치면
+     오류 화면에서 못 나왔다(묶음 껍데기는 고칠 수 없다) (2026-12-04 고도화) */
+  var jsN = 0;
+  function addJs(src) {
+    var js = document.createElement('script'); js.src = src;
+    js.onload = function () { ready++; boot(); };
+    js.onerror = function () { js.remove(); setTimeout(function () { addJs('widgets.js?t=' + Date.now()); }, Math.min(30 * 1000 * Math.pow(2, jsN++), 5 * 60 * 1000)); };
+    document.head.appendChild(js);
+  }
+  addCss('widgets.css' + bust); addJs('widgets.js' + bust);
+  if (!SOLO) {
+    say({ desk: 'ready' });
+    /* 묶음이 아무 말도 없으면(3초) 옛 묶음으로 본다 */
+    setTimeout(function () { if (shell === 'wait') { shell = 'legacy'; document.body.classList.add('legacy'); draw(); } }, 3000);
+  }
+})();
+</script>
+</body>
+</html>
