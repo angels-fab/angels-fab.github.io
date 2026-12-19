@@ -1,0 +1,123 @@
+<!doctype html>
+<!-- 크롬 웹 스토어에 적는 'ANGELS AI Fill' 개인정보 안내(2026-12-16 사용자 '준비 시작해 줘' — docs/ai-fill-store). 스토어 등록 칸 · 확장 프로그램이 실제로 하는 일과 늘 같아야 한다:
+     extension/background.js 의 읽는 것 · 권한, 서버가 쓰는 AI 회사, private.fill_cases 보관 기간을 바꾸면 여기도 고친다 -->
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>ANGELS AI Fill 개인정보 안내</title>
+<link rel="icon" href="../favicon.png">
+<style>
+  :root { color-scheme: light dark; --bg: #fff; --fg: #1f2328; --muted: #59636e; --line: #d9dee3; --card: #f6f8fa; --link: #0969da }
+  @media (prefers-color-scheme: dark) { :root { --bg: #16181c; --fg: #e6e8eb; --muted: #a3abb5; --line: #343a42; --card: #1e2126; --link: #6cb6ff } }
+  * { box-sizing: border-box }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.75 "Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif; word-break: keep-all; overflow-wrap: anywhere }
+  main { max-width: 760px; margin: 0 auto; padding: 56px 24px 80px }
+  h1 { margin: 0 0 8px; font-size: 28px; line-height: 1.35 }
+  h2 { margin: 40px 0 10px; font-size: 19px }
+  p, ul { margin: 0 0 12px }
+  ul { padding-left: 22px }
+  li { margin: 4px 0 }
+  a { color: var(--link) }
+  .meta { color: var(--muted); font-size: 14px }
+  .sum { margin: 24px 0 0; padding: 18px 20px; border: 1px solid var(--line); border-radius: 10px; background: var(--card) }
+  .sum ul { margin: 0 }
+  .scroll { overflow-x: auto }
+  table { width: 100%; border-collapse: collapse; font-size: 15px }
+  th, td { padding: 10px 12px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top }
+  th { color: var(--muted); font-weight: 600; white-space: nowrap }
+  @media (min-width: 600px) { td:first-child { white-space: nowrap } }
+  hr { margin: 56px 0 0; border: 0; border-top: 1px solid var(--line) }
+</style>
+</head>
+<body>
+<main>
+  <h1>ANGELS AI Fill 개인정보 안내</h1>
+  <p class="meta">GIST 첨단AI반도체팹센터 ANGELS 포털 · 2026년 12월 19일부터 적용(명함을 더함)</p>
+
+  <div class="sum">
+    <ul>
+      <li>단추를 누르고 보낼 곳을 선택했을 때만, 그 글 하나를 읽습니다.</li>
+      <li>읽은 내용은 ANGELS 포털의 공지 · 일정 · 일정 기록 · 행사 · 명함 칸을 채우는 데 씁니다.</li>
+      <li>확장 프로그램은 아무것도 저장하지 않습니다. 광고에 쓰거나 팔지 않습니다.</li>
+    </ul>
+  </div>
+
+  <h2>1. 언제 읽나</h2>
+  <p>주소창 옆 AI Fill 단추를 누르고 공지 · 일정 · 행사 · 명함 중 하나를 선택했을 때만 읽습니다(명함은 메일 화면에서, 포털 명함첩을 쓰는 팀원에게만 보입니다). 단추를 누르지 않으면 어떤 페이지도 읽지 않습니다. 다른 탭이나 방문 기록은 읽지 않습니다.</p>
+
+  <h2>2. 무엇을 읽나</h2>
+  <ul>
+    <li>그 글의 제목, 본문(표 · 굵은 글 · 링크 같은 모양 포함), 페이지 주소</li>
+    <li>본문에 보이는 그림과 글에 붙은 첨부파일(파일 하나에 10MB까지)</li>
+    <li>메일이나 그룹웨어 글이면 화면에 보이는 보낸 사람 · 게시자 · 날짜</li>
+  </ul>
+  <p>글 안에 이름 · 연락처 · 이메일 주소가 적혀 있으면 함께 읽힙니다. 비밀번호와 쿠키는 읽지 않습니다.</p>
+
+  <h2>3. 어디로 보내고 어떻게 쓰나</h2>
+  <ul>
+    <li>같은 브라우저에 열린 ANGELS 포털로만 보냅니다. 포털에 로그인한 팀원만 받을 수 있습니다.</li>
+    <li>포털은 제목 · 날짜 · 장소 같은 칸을 채우기 위해 글과 그림을 포털 서버를 거쳐 AI 서비스에 보냅니다.</li>
+    <li>명함: 메일의 보낸 사람과 서명에 적힌 이름 · 회사 · 부서 · 직함 · 전화 · 메일 · 주소를 포털이 정해진 규칙으로 읽어 명함 칸을 채웁니다. 명함을 채우는 데는 AI 서비스를 쓰지 않습니다. 메일로 공지 · 일정을 저장한 뒤에도 보낸 사람을 명함첩에 저장할지 물을 수 있습니다.</li>
+    <li>채운 내용은 사용자가 확인하고 포털에서 [저장]을 눌러야 저장됩니다.</li>
+  </ul>
+  <div class="scroll">
+    <table>
+      <tr><th>받는 곳</th><th>하는 일</th></tr>
+      <tr><td>Supabase</td><td>포털 서버와 저장소(서울 리전)</td></tr>
+      <tr><td>Anthropic(Claude) · Google(Gemini)</td><td>글을 읽어 칸에 넣을 값을 찾음. 서버가 국외에 있을 수 있음</td></tr>
+      <tr><td>Google 캘린더</td><td>포털에 저장한 일정을 팀 캘린더에도 표시</td></tr>
+      <tr><td>GitHub(비공개 저장소)</td><td>포털에 저장한 내용의 백업</td></tr>
+    </table>
+  </div>
+  <p style="margin-top:12px">이 밖의 곳에는 보내지 않습니다.</p>
+
+  <h2>4. 얼마나 보관하나</h2>
+  <ul>
+    <li>확장 프로그램: 보관하지 않습니다.</li>
+    <li>포털에서 저장한 글과 첨부: 포털에서 삭제할 때까지 보관합니다. 사고에 대비한 백업에는 그 뒤에도 남을 수 있습니다.</li>
+    <li>명함첩에 저장한 명함: 업무 연락에만 쓰고, 포털에서 삭제할 때까지 보관합니다. [저장 안 함]을 누르면 다시 묻지 않으려고, 누구인지 알아볼 수 없게 바꾼 글자만 그 팀원의 설정에 남깁니다.</li>
+    <li>저장하지 않고 닫은 글의 첨부: 칸을 채울 때 포털 저장소에 올라가고, 창을 닫으면 삭제합니다.</li>
+    <li>채운 값을 AI 검사나 사용자가 고쳐서 저장한 경우: 채우기를 더 정확하게 하려고 보낸 글, 채운 값, 저장한 값을 서버에 보관하고 90일이 지나면 자동으로 삭제합니다. 사람이 이 기록을 보는 화면은 없습니다.</li>
+  </ul>
+
+  <h2>5. 권한을 쓰는 까닭</h2>
+  <div class="scroll">
+    <table>
+      <tr><th>권한</th><th>쓰는 곳</th></tr>
+      <tr><td>activeTab</td><td>단추를 누른 탭의 글을 읽음</td></tr>
+      <tr><td>scripting</td><td>선택 상자와 진행 표시를 그리고, 글을 읽어 포털에 넣음</td></tr>
+      <tr><td>angels-fab.github.io</td><td>읽은 글을 ANGELS 포털에 넣음</td></tr>
+      <tr><td>ngw.gist.ac.kr</td><td>GIST 그룹웨어의 글은 작은 새 창으로 떠서, 뒤의 목록에서 단추를 눌러도 그 글을 읽을 수 있게 함</td></tr>
+    </table>
+  </div>
+
+  <h2>6. 하지 않는 일</h2>
+  <ul>
+    <li>정보를 팔거나 광고 회사 · 데이터 중개업체에 넘기지 않습니다.</li>
+    <li>맞춤 광고, 신용 평가, 대출 심사에 쓰지 않습니다.</li>
+    <li>글을 포털에 옮기는 일과 관계없는 목적에는 쓰지 않습니다.</li>
+  </ul>
+  <p>ANGELS AI Fill은 크롬 웹 스토어의 사용자 데이터 정책과 제한적 사용 요건(Limited Use requirements)을 따릅니다.</p>
+
+  <h2>7. 문의와 삭제 요청</h2>
+  <p>크롬 웹 스토어의 ANGELS AI Fill 페이지에 적힌 연락처로 알려 주세요. 이 안내가 바뀌면 이 페이지에 적고 위의 적용 날짜를 고칩니다.</p>
+
+  <hr>
+  <section lang="en">
+    <h2>Privacy policy (English summary)</h2>
+    <p>ANGELS AI Fill is an internal tool for staff of the ANGELS FAB at the Gwangju Institute of Science and Technology (GIST), Korea. It copies one post or email into a draft on the ANGELS portal.</p>
+    <ul>
+      <li><b>When:</b> only after the user clicks the toolbar button and picks a destination. Nothing is read otherwise. Other tabs, browsing history, passwords and cookies are never read.</li>
+      <li><b>What:</b> the title, body, URL, visible images and attachments (up to 10 MB each) of that one page, and the visible sender and date of an email or groupware post. Names or contact details written in that content are included.</li>
+      <li><b>Where:</b> to the ANGELS portal tab in the same browser. The portal sends the content through its server (Supabase, Seoul region) to AI providers (Anthropic and Google, possibly outside Korea) to fill in the form. Calendar entries saved in the portal also appear in the team’s Google Calendar, and portal backups are kept in a private GitHub repository. It is shared with no one else.</li>
+      <li><b>Business cards:</b> when the user picks “명함” (business card) on an email, or agrees after saving an email as a draft, the portal reads the sender’s name and the contact details in the signature with fixed rules, without any AI provider, and saves them to the team’s contact book for work contact only.</li>
+      <li><b>Retention:</b> the extension stores nothing. Posts the user saves stay in the portal until deleted (backups may keep them longer). If the filled values were corrected (by the automatic check or by the user) before saving, the source text and the values are kept for up to 90 days to improve accuracy, then deleted automatically.</li>
+      <li><b>Never:</b> sold, used for advertising, creditworthiness or lending, or used for any purpose other than filling in portal drafts.</li>
+    </ul>
+    <p>The use of information received by this extension adheres to the Chrome Web Store User Data Policy, including the Limited Use requirements.</p>
+  </section>
+</main>
+</body>
+</html>

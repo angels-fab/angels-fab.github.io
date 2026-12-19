@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="dark">
+<title>위젯 설정</title>
+<!--
+  바탕화면 위젯의 설정을 진짜 창으로(2026-12-07 사용자 '설정창 열면 항상 다른 창 뒤에 숨는데 필요할때 위로 올라오게 하고싶어').
+  바탕화면에 그린 설정 창은 바탕화면의 일부라 늘 다른 창 뒤에 있다 → 설정 창 머리 줄의 '맨 앞 창으로'를 누르면 판(index.html '설정을 진짜 창으로')이 이 창을 띄운다.
+  그리기는 바탕화면 · 꾸미기 주소와 같은 것(widgets.js panel) · 누른 단추와 친 글은 판에 보내고 값 · 저장은 판이 한다(그 PC 열쇠는 이 창에 오지 않는다).
+  - 주고받는 말(같은 주소끼리만 — 받는 곳 · 보낸 곳을 둘 다 이 주소로 묶는다):
+    창 → 판  {desk:'set', hello:1} 떴다 · {press: 누른 단추의 data-*} · {f:'name'|'bgc', v} 쓰는 중인 글 · 색(다 썼으면 end:1) · {tag:'주제'} · {on:1} 쓰고 있다 · {hold:1} 이 창을 눌렀다(밑의 위젯을 놓게) · {bye:1} 닫힌다
+    판 → 창  {desk:'set', S, P, x} 그릴 값(widgets.js panel 그대로) · {ping:1} '자유 이동'으로 바뀜 · {typ: 칸} 그 칸에 커서를 · {close:1}
+  - 판은 이 창을 연 숨은 틀의 바깥(opener.parent)이다. 판이 사라지면(다시 열림 · 닫힘) 이 창도 스스로 닫는다.
+  - 여는 판 없이 열렸으면(주소로 바로 · 기본 브라우저로 넘어옴) 포털의 꾸미기 화면으로 간다.
+-->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,300..500,0..1,0&icon_names=add,close,computer,dashboard,desktop_windows,open_in_new,palette&display=block">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>
+  html, body { margin: 0; min-height: 100%; background: #171a20; }
+  body { font-family: 'Pretendard Variable', Pretendard, 'Malgun Gothic', sans-serif; -webkit-font-smoothing: antialiased; }
+  /* 창 하나를 가득 — 이름 · 닫기는 윈도우 제목 줄에 있으니 머리 줄은 저장하지 못했다는 글이 있을 때만 */
+  body #tn { position: static; width: auto; min-width: 40em; border: 0; border-radius: 0; box-shadow: none; background: none; }
+  #tn .tn-hd { display: none; }
+  #tn .tn-hd:has(.tn-st:not(:empty)) { display: flex; border-radius: 0; background: none; }
+  #tn .tn-hd > b, #tn .tn-x { display: none; }
+  #tn .tn-st { margin: 0; }
+  #tn .tn-bd { min-height: 100vh; }
+  #tn .tn-hd:has(.tn-st:not(:empty)) + .tn-bd { min-height: calc(100vh - 2.4em); }
+  #tn :focus-visible { outline: 2px solid var(--ac); outline-offset: 2px; }
+  #tn .tn-it:focus-visible { outline-offset: -2px; }
+  #tn .tn-in:focus-visible { outline: none; }
+</style>
+</head>
+<body>
+<div id="tn"></div>
+<script>
+(function () {
+  'use strict';
+  var ORG = location.origin, tn = document.getElementById('tn'), D = null, now = null, pressed = null, down = false, comp = false, late = false, onAt = 0;
+  /* 말을 걸 곳 — 이 창을 연 틀과 그 바깥. 받는 곳을 이 주소로 묶어 보내므로 판만 받는다(숨은 틀 · 묶음 껍데기는 주소가 달라 못 받는다) */
+  function ends() {
+    var L = [], o = null;
+    try { o = window.opener; if (o && o.closed) o = null; } catch (e) { o = null; }
+    if (o) { L.push(o); try { if (o.parent && o.parent !== o) L.push(o.parent); } catch (e) {} }
+    return L;
+  }
+  function say(m) { m.desk = 'set'; onAt = Date.now(); ends().forEach(function (w) { try { w.postMessage(m, ORG); } catch (e) {} }); }
+  if (!ends().length) { location.replace(ORG + '/#/desk-studio'); return; }
+
+  /* 통째로 다시 그려도 초점 · 쓰던 글은 같은 칸에 남게. 누르는 사이나 한글을 짓는 사이에는 끝난 뒤에 그린다 */
+  function sel(el) {
+    if (!el || !tn.contains(el)) return '';
+    if (el.dataset.f) return '[data-f="' + el.dataset.f + '"]';
+    return el.dataset.act ? '[data-act="' + el.dataset.act + '"]' + ['k', 'v', 'id'].map(function (n) { return el.dataset[n] != null ? '[data-' + n + '="' + el.dataset[n] + '"]' : ''; }).join('') : '';
+  }
+  function render() {
+    if (!now || !D) return;
+    if (down || comp) { late = true; return; }
+    late = false;
+    var a = document.activeElement, k = sel(a), txt = k && a.dataset.f && a.type !== 'color' ? [a.value, a.selectionStart, a.selectionEnd] : null, n;
+    tn.innerHTML = D.panel(now.S, now.P, now.x);
+    tn.style.setProperty('--ac', now.S.ac);
+    D.panelGrid(tn, now.x.W, now.S);
+    n = k && tn.querySelector(k);
+    if (n) { n.focus({ preventScroll: true }); if (txt) { n.value = txt[0]; n.setSelectionRange(txt[1], txt[2]); } }
+    if (pressed) { D.slideSw(tn, pressed); pressed = null; }
+  }
+  function again() { if (late) setTimeout(render, 0); }
+
+  tn.addEventListener('click', function (ev) {
+    var el = ev.target.closest('[data-act]'), d = {}, k; if (!el || el.disabled || el.closest('.dis')) return;
+    for (k in el.dataset) d[k] = el.dataset[k];
+    pressed = el; say({ press: d });
+  });
+  /* 단계 슬라이더(글자 · 전체 크기) — 누르는 순간 그 칸으로, 누른 채 옆으로 움직이면 가까운 칸으로. 누르는 사이에는 창을 다시 그리지 않으니(render) 손잡이는 여기서 옮겨 둔다 */
+  var sl = null;
+  function slGo(ev) { var v = D.sldAt(sl, ev.clientX); if (v === sl.v) return; sl.v = v; D.sldMark(tn, sl.act, v); say({ press: { act: sl.act, v: v } }); }
+  tn.addEventListener('pointerdown', function (ev) { var el = D && ev.target.closest('.tn-sld'); sl = el && !el.closest('.dis') ? D.sldStart(el) : null; if (sl) slGo(ev); });
+  window.addEventListener('pointermove', function (ev) { if (sl) slGo(ev); });
+  tn.addEventListener('input', function (ev) { var f = ev.target.dataset.f; if (f === 'name' || f === 'bgc') say({ f: f, v: ev.target.value }); });
+  /* 다 썼다 — 주제는 Enter 없이 다른 곳을 눌러도 넣는다 */
+  tn.addEventListener('change', function (ev) {
+    var t = ev.target, f = t.dataset.f, v = t.value;
+    if (f === 'name' || f === 'bgc') say({ f: f, v: v, end: 1 });
+    else if (f === 'tag' && v) { t.value = ''; say({ tag: v }); }
+  });
+  document.addEventListener('keydown', function (ev) {
+    var t = ev.target, v;
+    if (ev.isComposing || ev.keyCode === 229) return;
+    if (ev.key === 'Escape') { window.close(); return; }
+    /* 단추가 아닌 칸(위젯 줄 · 스위치 · 색 점)은 Enter · Space 를 눌림으로 */
+    if (t.dataset && t.dataset.act && t.tagName !== 'BUTTON' && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); t.click(); return; }
+    if (!t.dataset || t.dataset.f !== 'tag' || ev.key !== 'Enter') return;
+    ev.preventDefault(); v = t.value; t.value = '';
+    if (v) say({ tag: v });
+  });
+  document.addEventListener('compositionstart', function () { comp = true; });
+  document.addEventListener('compositionend', function () { comp = false; again(); });
+  window.addEventListener('pointerdown', function () { down = true; say({ hold: 1 }); }, true);
+  window.addEventListener('focus', function () { say({ hold: 1 }); });
+  ['pointerup', 'pointercancel', 'blur'].forEach(function (t) { window.addEventListener(t, function () { down = false; sl = null; again(); }, true); });
+  /* 쓰고 있는 동안은 판이 설정을 저절로 닫지 않게 */
+  ['pointermove', 'keydown', 'wheel'].forEach(function (t) { window.addEventListener(t, function () { if (Date.now() - onAt > 5000) say({ on: 1 }); }, { capture: true, passive: true }); });
+
+  window.addEventListener('message', function (ev) {
+    var m = ev.data, pg;
+    if (ev.origin !== ORG || !m || m.desk !== 'set') return;
+    if (m.close) window.close();
+    else if (m.S) { now = m; render(); }
+    else if (m.typ) { pg = tn.querySelector('[data-f="' + (m.typ === 'name' ? 'name' : 'tag') + '"]'); if (pg) pg.focus(); }
+    else if (m.ping) {
+      pg = tn.querySelector('.tn-tiles [data-act="arr"][data-v="free"]') || tn.querySelector('.tn-it[data-v="lay"]');
+      if (pg) { pg.classList.add('ping'); setTimeout(function () { pg.classList.remove('ping'); }, 600); }
+    }
+  });
+  window.addEventListener('pagehide', function () { say({ bye: 1 }); });
+  setInterval(function () { if (!ends().length) window.close(); }, 1500);
+
+  /* 모양 · 그리는 코드는 열 때마다 새로(판은 새 판인데 여기만 오래된 사본이면 어긋난다) */
+  var bust = '?t=' + Date.now(), css = document.createElement('link'), js = document.createElement('script'), n = 0;
+  function up() { if (++n === 2) { D = window.DeskW; say({ hello: 1 }); } }
+  css.rel = 'stylesheet'; css.href = 'widgets.css' + bust; js.src = 'widgets.js' + bust;
+  css.onload = js.onload = up;
+  document.head.insertBefore(css, document.querySelector('style')); document.head.appendChild(js);
+})();
+</script>
+</body>
+</html>
