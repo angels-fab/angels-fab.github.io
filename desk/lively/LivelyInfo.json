@@ -1,0 +1,14 @@
+{
+  "AppVersion": "2.0.0.0",
+  "Title": "ANGELS 바탕화면",
+  "Thumbnail": null,
+  "Preview": null,
+  "Desc": "평소 바탕화면 사진 위에 포털의 오늘 일정 · 내 업무를 띄웁니다. 사진은 사용자 지정에서 고릅니다.",
+  "Author": "ANGELS 포털",
+  "License": "",
+  "Contact": "",
+  "Type": 1,
+  "FileName": "index.html",
+  "Arguments": null,
+  "IsAbsolutePath": false
+}
