@@ -1,0 +1,683 @@
+/*
+  바탕화면 위젯 모양(2026-12-02, 시안 v3) — 바탕화면 판(index.html)과 꾸미기 화면(edit.html)이 같이 쓴다. 그리는 코드는 widgets.js.
+  .dk = 위젯이 놓이는 바탕(화면 한 장). data-theme = 유리 · 어두운 판 · 밝은 판 · 테두리만 · 글자만, 값은 CSS 변수(--a 판 진하기 · --blur · --fs · --r · --ac).
+  .dk.by-shell = Lively 묶음 안 — 유리 판(뒤 흐림)은 묶음 껍데기가 사진 위에 직접 그린다(iframe 안에서는 바깥 사진을 흐릴 수 없다).
+*/
+/* 움직임 길이 · 곡선 한 가지(톱니 · 스위치 · 고른 위젯 테두리 · 손잡이) — 전엔 곳마다 .12 ~ .2초로 달랐다 (2026-12-04 고도화) */
+:root { --mo: 140ms cubic-bezier(.2, .7, .2, 1); }
+.ms { font-family: 'Material Symbols Rounded'; font-weight: 400; font-style: normal; line-height: 1; letter-spacing: normal; text-transform: none; white-space: nowrap; direction: ltr; font-feature-settings: 'liga'; display: inline-block; }
+/* 아이콘 글꼴을 못 받았으면 낱말(calendar_month)이 그대로 보인다 — 받을 때까지 숨긴다 */
+.dk:not(.icons-ok) .ms { visibility: hidden; }
+.ms > .ic { display: block; width: 1em; height: 1em; } /* 위젯 아이콘 = 포털과 같은 그림(widgets.js ICON) */
+
+/* 흐린 글(--fg2 · --fg3)은 어두운 · 밝은 판에서 판 바탕과 4.5:1 이 넘게 — 밝은 사진 위에서 시간 · 장소 · 건수가 묻혔다 (2026-12-04 고도화) */
+/* --z = 놓인 모니터의 배율(widgets.js '모니터 배율' — 윈도우 배율이 판과 다른 모니터에서 다른 프로그램과 같은 크기로) */
+.w { position: absolute; box-sizing: border-box; font-size: calc(14px * var(--fs, 1) * var(--z, 1) * var(--fit, 1));line-height: 1.4; padding: 1.1em 1.25em calc(1.05em - var(--tight, 0px)); border-radius: var(--r, 14px); cursor: default; user-select: none;
+     --fg: #eef1f6; --fg2: rgba(238, 241, 246, .82); --fg3: rgba(238, 241, 246, .62); --ln: rgba(255, 255, 255, .1); --ch: rgba(255, 255, 255, .09); color: var(--fg); }
+.w * { box-sizing: border-box; }
+.w a { color: inherit; text-decoration: none; }
+.dk.edit .w { cursor: grab; touch-action: none; }
+.dk.edit .w.drag { cursor: grabbing; z-index: 7; }
+/* 고른 위젯은 안쪽 손잡이 여덟로 보인다(아래 '끝 잡고 크기 바꾸기') — 바깥에 띄운 테두리는 걷었다(2026-12-08 사용자 '손잡이가 바깥 테두리에 있어서 실제 위젯창 크기를 가늠하기 어렵다').
+   안 고른 위젯에 올리면 위젯 가장자리에 옅은 점선 — 누르면 고르고 끌면 옮긴다는 표시(Lively 는 잡는 손 커서를 못 쓴다) (2026-12-04 고도화) */
+.dk.edit .w:not(.sel):not(.drag):hover { outline: calc(1px * var(--hz, 1)) dashed color-mix(in srgb, var(--fg) 45%, transparent); outline-offset: calc(-1px * var(--hz, 1)); }
+.dk[data-theme=glass] .w { background: rgba(10, 14, 22, var(--a)); -webkit-backdrop-filter: blur(var(--blur)) saturate(1.2); backdrop-filter: blur(var(--blur)) saturate(1.2); border: 1px solid rgba(255, 255, 255, .12); }
+.dk.by-shell[data-theme=glass] .w { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; border-color: transparent; }
+/* 유리 판 — 판 진하기 · 뒤 사진 밝기는 사용자가 고른 값 그대로 두고, 글에 옅은 그림자를 받쳐 밝은 사진 위에서도 읽히게 (2026-12-04 고도화) */
+.dk[data-theme=glass] .w { text-shadow: 0 1px 2px rgba(0, 0, 0, .35); }
+.dk[data-theme=dark] .w { background: rgba(22, 25, 32, var(--a)); border: 1px solid rgba(255, 255, 255, .08); }
+.dk[data-theme=light] .w { background: rgba(255, 255, 255, var(--a)); border: 1px solid rgba(0, 0, 0, .06); --fg: #171a20; --fg2: rgba(23, 26, 32, .8); --fg3: rgba(23, 26, 32, .64); --ln: rgba(0, 0, 0, .1); --ch: rgba(0, 0, 0, .06); }
+/* 밝은 판 — 불투명도를 낮추면 판이 비쳐, 어두운 사진 위에서는 어두운 글자가 판과 같이 묻혔다(글자 불투명도는 그대로인데 같이 옅어진 것처럼 보인다).
+   판 뒤의 사진을 밝게 띄운다(대비를 줄이고 밝기를 올린 '밝은 유리') — 사진은 비치되 판은 늘 밝아서 어두운 글자가 그대로 읽힌다. 처음 값(94)에서는 판이 거의 다 가려 전과 같다.
+   묶음 안에서는 유리 판처럼 묶음이 그린다(iframe 안에서는 바깥 사진에 손댈 수 없다 — index.html tell). 글 둘레를 밝게 받치는 것(겹 그림자)은 해 봤는데 글자가 번져 보였다
+   (2026-12-09 사용자 '밝은판은 불투명도 조절하니까 글자의 불투명도까지 조절돼버려') */
+.dk[data-theme=light] .w { -webkit-backdrop-filter: contrast(.35) brightness(1.5); backdrop-filter: contrast(.35) brightness(1.5); }
+.dk.by-shell[data-theme=light] .w { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; border-color: transparent; }
+/* 밝은 판 — 상태 색(연결 점 · 연결 수)이 흰 판에 묻혀 그 판에서만 넘는 만큼 진하게(점 · 큰 숫자 3:1, 2026-12-04 고도화). 끊김은 회색이라 따로 없다(2026-12-09) */
+.dk[data-theme=light] .w .se.s-on, .dk[data-theme=light] .w .ipb .s-on { --k: #258e57; } .dk[data-theme=light] .w .nums .ok b { color: #288c5a; }
+/* 테두리만 · 글자만 — 판이 없어 글 둘레를 겹 그림자로 감싼다(한 겹 그림자는 밝은 · 어지러운 사진에서 묻혔다, 2026-12-04 고도화) */
+.dk[data-theme=line] .w { background: transparent; border: 1px solid rgba(255, 255, 255, .38); text-shadow: 0 0 1px rgba(0, 0, 0, .95), 0 0 3px rgba(0, 0, 0, .85), 0 0 8px rgba(0, 0, 0, .7); }
+.dk[data-theme=bare] .w { background: transparent; border: 1px solid transparent; text-shadow: 0 0 1px rgba(0, 0, 0, .95), 0 0 3px rgba(0, 0, 0, .85), 0 0 8px rgba(0, 0, 0, .7); }
+
+/* 보조 글(날짜 머리 · 외 n건 · 요일 · 월간 칸 이름 · 숫자 이름 · 단계 칸 이름 · 승인 프로그램 글자 로고)은 기본 크기에서 11.5px 넘게 — 2560 화면 팔 길이에서 10 ~ 11px 글이 안 읽혔다.
+   외 n건 · 숫자 이름 · 글자 로고 칸은 글만 키우고 차지하는 높이는 그대로(위 여백 · 줄 높이를 줄임) — 한 줄이 덜 보이지 않게 (2026-12-04 고도화) */
+.hd { display: flex; align-items: center; gap: .5em; font-weight: 600; font-size: .96em; color: var(--fg2); margin-bottom: .7em; }
+.hd .ms { font-size: 1.32em; color: var(--ac); }
+.hd .nm { flex: none; white-space: nowrap; } /* 이름은 한 줄 — 좁게 · 글자 크게에서 세로로 꺾이던 것, 모자라면 머리 글(확인 멈춤 · 최근 개정)이 먼저 줄어든다 (2026-12-04 고도화) */
+.hd .sp { flex: 1; } /* 왼쪽 = 이름 · 포털에서 열기 ↔ 오른쪽 = 나머지 */
+.hd .cnt { min-width: 0; font-weight: 500; color: var(--fg3); font-size: .88em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hd .go { font-size: 1.1em; color: var(--fg3); }
+/* 새 일정 · 새 업무(.pl — 제목 줄) — 포털의 새 일정 창 · 새 업무 칸을 연다. 머리 줄이 모자라면 글을 빼고 + 동그라미만(widgets.js fit 이 .hd 에 tiny) (2026-12-08 사용자 '+새일정으로 · 업무현황도 +새업무') */
+.hd .add { margin: -.2em 0; display: inline-grid; place-items: center; width: 1.45em; height: 1.45em; border-radius: 50%; font-size: 1.05em; background: var(--ch); color: var(--fg2); }
+.hd .add > .ic { width: 100%; height: 100%; }
+.hd:not(.tiny) .add.pl { display: inline-flex; align-items: center; gap: .15em; width: auto; padding: 0 .65em 0 .35em; border-radius: 99px; }
+.hd .add.pl .ms { font-size: 1em; color: inherit; }
+.hd .add.pl b { position: relative; font-size: .84em; font-weight: 500; line-height: 1; white-space: nowrap; } /* 세로 가운데는 widgets.js mid 가 맞춘다(top) */
+.hd.tiny { gap: .35em; }
+.hd.tiny .add.pl b { display: none; }
+.hd .cnt + .add { margin-left: .2em; }
+/* 옮기기 · 크기(제목 줄 오른쪽 끝) — 설정 창 없이 잡아 옮기고 크기를 바꾼다(index.html '머리 줄의 옮기기') */
+.hd .mv { flex: none; font-size: 1.1em; color: var(--fg3); position: relative; cursor: pointer; }
+.hd .add + .mv, .hd .cnt + .mv { margin-left: .45em; }
+.hd.tiny .cnt + *, .hd.tiny * + .mv { margin-left: .15em; }
+.hd .mv::after { content: ""; position: absolute; inset: -.3em; }
+/* 설정 톱니(제목 줄 맨 오른쪽 — 바탕화면 판만 그린다, widgets.js render) — 옮기기와 같은 모양 · 설정 창이 떠 있으면 강조색 */
+.hd .tn-gear { flex: none; font-size: 1.1em; color: var(--fg3); position: relative; cursor: pointer; transition: color var(--mo); }
+.hd .mv + .tn-gear { margin-left: .3em; }
+.hd.tiny .mv + .tn-gear { margin-left: .15em; }
+/* tiny 로도 모자란 제목 줄(좁게 · 글자 크게 + 알리는 머리 글 '확인 멈춤') — 맨 앞 종류 그림을 빼 그 글 자리를 낸다(widgets.js fit) */
+.hd.min { gap: .2em; } /* 닫기 ✕ 가 늘어 좁게 × 글자 크게에서 '확인 멈춤'이 2px 모자랐다 (2026-12-11) */
+.hd.min > .ms:first-child { display: none; }
+.hd .tn-gear::after { content: ""; position: absolute; inset: -.3em; }
+/* 닫기(✕ — 톱니 오른쪽 · 줄 맨 끝) — 톱니와 같은 모양 (2026-12-11 사용자 '해당 창을 닫을수있는 버튼도 있으면 좋겠다') */
+.hd .tn-off { flex: none; font-size: 1.1em; color: var(--fg3); position: relative; cursor: pointer; transition: color var(--mo); }
+.hd .tn-gear + .tn-off { margin-left: .3em; }
+.hd.tiny .tn-gear + .tn-off { margin-left: .15em; }
+.hd .tn-off::after { content: ""; position: absolute; inset: -.3em; }
+.hd .add, .hd .go { flex: none; } /* 좁게 · 글자 크게에서 + 동그라미가 눌려 타원이 되던 것 — 모자라면 머리 글이 먼저 줄어든다(올리면 전체 글) (2026-12-05 최종 검증) */
+.hd a.go, .hd a.add, .hd [data-rk] { cursor: pointer; }
+/* 머리 줄 단추(+ · 돋보기 · 열기)는 그림보다 조금 넓게 눌린다 — 15 ~ 20px 라 빗나가기 쉬웠다. 옆 단추와는 안 겹친다(사이 13px · 넓힌 몫 4px 씩) (2026-12-04 고도화) */
+.hd a.go, .hd .add { position: relative; }
+.hd a.go::after, .hd .add::after { content: ""; position: absolute; inset: -.3em; }
+.hd a.add:hover, .hd [data-rk]:hover, .hd .add.open { color: var(--fg); box-shadow: inset 0 0 0 1px var(--fg3); }
+/* 머리 줄 아이콘(바로가기 · 옮기기 · 톱니 · 닫기)에 올리면 — 글자색이 되고 뒤에 둥근 네모가 깔린다. 전엔 회색이 조금 진해질 뿐이라 눌리는 것인지 안 보였다
+   (2026-12-11 사용자 '바로가기, 손잡이, 설정 호버 효과가 약하다'). 네모는 그림(svg — widgets.js bic)의 바탕이다 — 그림과 네모가 한 상자라 크기가 어떻든 가운데가 안 어긋난다
+   (전엔 글꼴 글자 + 따로 깐 네모라 1px 남짓 어긋났다 — '파란네모와 아이콘이 중심이 안맞다') */
+.hd .go > .ic, .hd .mv > .ic, .hd .tn-gear > .ic, .hd .tn-off > .ic { width: 1.6em; height: 1.6em; margin: -.3em; border-radius: .32em; transition: background-color var(--mo); }
+.hd a.go:hover, .hd .mv:hover, .hd .tn-gear:hover, .hd .tn-off:hover { color: var(--fg); }
+.hd a.go:hover > .ic, .hd .mv:hover > .ic, .hd .tn-gear:hover > .ic, .hd .tn-off:hover > .ic { background: color-mix(in srgb, var(--fg) 18%, transparent); }
+/* 켜져 있으면(옮기기 = 이동 모드 · 톱니 = 설정 창이 떠 있다) 위젯마다 올렸을 때와 같은 네모가 남고, 그 가운데 지금 이 위젯(.me)은 강조색 테두리까지
+   (2026-12-11 사용자 '누르면 뜨는 색을 현재 호버효과색상으로 · 켜져있다는 표시와 현재창에 해당된다는 표시 두단계로' — 강조색으로 꽉 채운 네모는 '파란색이 너무 파래 · 대비가 안좋네'로 걷었다) */
+.hd .mv.on, .hd .tn-gear.on { color: var(--fg); }
+.hd .mv.on > .ic, .hd .tn-gear.on > .ic { background: color-mix(in srgb, var(--fg) 18%, transparent); }
+.hd .mv.on:hover > .ic, .hd .tn-gear.on:hover > .ic { background: color-mix(in srgb, var(--fg) 28%, transparent); }
+.hd .mv.on.me > .ic, .hd .tn-gear.on.me > .ic { box-shadow: inset 0 0 0 calc(2px * var(--z, 1)) var(--ac); }
+/* 판 없는 모양 — 글의 겹 그림자처럼 그림도 감싼다(글꼴일 때는 글 그림자가 같이 걸렸다) */
+.dk:is([data-theme=line], [data-theme=bare]) .hd .ms:not(:first-child) > .ic { filter: drop-shadow(0 0 1px rgba(0, 0, 0, .95)) drop-shadow(0 0 3px rgba(0, 0, 0, .7)); }
+/* 닫기 전에 한 번 묻는 판(widgets.js .ask) — 그 위젯을 덮는다. 낮은 판('검색만' · '숫자만')에서는 글과 단추가 한 줄로 선다 */
+.w > .ask { position: absolute; inset: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; align-content: center; justify-content: center; gap: .6em 1em; padding: 0 .8em; border-radius: calc(var(--r, 14px) - 1px); background: rgba(16, 19, 26, .95); font-size: min(1em, calc(18px * var(--z, 1))); font-weight: 600; text-shadow: none; }
+.dk[data-theme=light] .w > .ask { background: rgba(255, 255, 255, .96); }
+.ask > span { white-space: nowrap; }
+.ask > div { display: flex; gap: .5em; }
+.ask button { height: 2em; padding: 0 1em; border: 0; border-radius: .5em; font: inherit; font-weight: 500; line-height: 1; color: var(--fg); background: color-mix(in srgb, var(--fg) 14%, transparent); cursor: pointer; }
+.ask button:hover { background: color-mix(in srgb, var(--fg) 26%, transparent); }
+.ask button b { position: relative; font-weight: inherit; white-space: nowrap; }
+.ask .go1 { background: var(--fg); color: #12151c; }
+.dk[data-theme=light] .ask .go1 { color: #fff; }
+.ask .go1:hover { background: color-mix(in srgb, var(--fg) 82%, transparent); }
+.day { font-size: .9em; color: var(--fg3); margin: .7em 0 .3em; }
+.hd + .day, .big + .day, .li > .grp:first-child > .day, .bd > .grp:first-child > .day { margin-top: 0; }
+.lst.grp > .li > .grp:first-child > .day { margin-top: .7em; } /* 오늘 보기의 뒤 날짜 목록 — 첫 머리('내일')가 오늘 줄에 붙지 않게 (2026-12-04 고도화) */
+.day.today { color: var(--fg); font-weight: 600; } /* 목록 보기 '오늘' 머리 — 아침에 한눈에 (2026-12-04 고도화) */
+/* 글자 크기는 세 단계 — 제목(일정 · 업무 제목) 1.04em · 보조(날짜 · 시간 · 태그 · 외 n건) .9em · 강조 숫자(큰 날짜 · 숫자 칸).
+   전: 일정 제목 1 · 시간 .94 · 날짜 .9 로 거의 한 크기였다. 시간 글을 줄인 만큼 시간 칸 너비도 같은 비율로 줄였다(3.4 → 3.3em 들) (2026-12-09 사용자가 고른 정보 위계 손질) */
+.ev { display: grid; grid-template-columns: var(--tc, 3.3em) minmax(0, 1fr); gap: .6em; align-items: center; padding: .22em 0; }
+.ev .t { font-size: .9em; font-variant-numeric: tabular-nums; color: var(--fg2); white-space: nowrap; }
+/* 여러 날 일정 줄('12/13 ~12/15')이 보이면 시간 칸을 그 글만큼 — 글이 칸을 9 ~ 12px 넘어 제목 띠에 붙었다(월간 가로는 보이는 줄만큼 맞춰 그대로) (2026-12-05 최종 검증) */
+.bd:has(.ev:not(.gone) > .t.ln) :is(.lst:not(.ag), .grp.up) .ev { grid-template-columns: 6.35em minmax(0, 1fr); }
+.bd:has(.ev:not(.gone) > .t.rg) .lst:not(.ag) .ev { grid-template-columns: 5.75em minmax(0, 1fr); }
+/* 주간 보기의 묶음 머리('이번 주' · '다음 주' · '이후') — 세 칸 목록에서는 한 줄을 통째로 쓰고, 좁게(너비)는 그 묶음에서 보이는 첫 날짜 머리 앞에 붙는다('다음 주 · 12/14 (월)')
+   (2026-12-09 사용자 '이번주 다음주 표기가 없어서 불편해') */
+.lst.ag .day.wkh { grid-column: 1 / -1; margin-bottom: .1em; }
+.wks > .grp > .day { margin-top: 0; }
+.wks > .grp:not(.gone) ~ .grp > .day, .wks:not(.gone) ~ .wks > .grp > .day { margin-top: .7em; }
+.day > i { font-style: normal; }
+.day > i::after { content: " · "; }
+.wks > .grp:not(.gone) ~ .grp > .day > i { display: none; }
+/* 목록 보기(.lst.ag) — 날짜 · 시간 · 일정 세 칸, 일정 한 건 = 한 줄(전: 날짜마다 머리 줄이 따로). 날짜는 그날 보이는 첫 줄의 것만 보인다 — 앞 줄이 덜리면 다음 줄이 이어받는다.
+   날짜 · 시간 칸은 보이는 줄 가운데 가장 긴 글만큼만(subgrid) — 정해 둔 너비(6em)는 '종일' · '~12/9' 뒤가 비었다. 날짜가 바뀌는 줄 위는 조금 더 띄운다 (2026-12-09 사용자가 고른 정보 위계 손질) */
+.lst.ag > .li { display: grid; grid-template-columns: auto auto minmax(0, 1fr); column-gap: .6em; }
+.lst.ag .grp { display: contents; }
+.lst.ag .ev { grid-column: 1 / -1; grid-template-columns: subgrid; }
+.dt { font-size: .9em; font-variant-numeric: tabular-nums; color: var(--fg3); white-space: nowrap; }
+.dt.today { color: var(--fg); font-weight: 600; } /* '오늘' — 아침에 한눈에 */
+.lst.ag .grp:not(.gone) ~ .grp > .ev { padding-top: .5em; }
+.lst.ag .grp > .ev:not(.gone) ~ .ev { padding-top: .22em; }
+.lst.ag .grp > .ev:not(.gone) ~ .ev > .dt { visibility: hidden; }
+/* 끝난 일정이 그날 첫 줄이어도 날짜('오늘')는 흐려지지 않게 — 줄 대신 시간 · 칩만 흐리게 */
+.lst.ag .ev.past { opacity: 1; }
+.lst.ag .ev.past > :not(.dt) { opacity: .6; }
+/* 오늘 보기(.tdl.ag) — 오늘 목록과 뒤 날짜 목록이 위 세 칸을 같이 쓴다(시간 · 칩 왼쪽 끝이 한 줄). 마지막으로 보이는 목록이 남는 높이를 받아 '외 n건'이 바닥에 붙는다.
+   뒤 날짜 줄이 다 덜린 판은 '오늘'만 남아 날짜 칸을 뺀다 (2026-12-09 사용자 '네, 맞춰줘') */
+.w.fh .tdl.ag { display: grid; grid-template-columns: auto auto minmax(0, 1fr); grid-template-rows: minmax(min-content, 1fr); column-gap: .6em; }
+.w.fh .tdl.ag:has(> .grp:not(.gone)):has(> :not(.grp)) { grid-template-rows: auto minmax(min-content, 1fr); }
+.tdl.ag > *, .tdl.ag > .lst > * { grid-column: 1 / -1; }
+.tdl.ag > .lst { display: grid; grid-template-columns: subgrid; grid-template-rows: 1fr auto; }
+.tdl.ag > .lst > .li { grid-template-columns: subgrid; align-content: start; }
+.tdl.ag > * ~ .lst { margin-top: .28em; }
+.w.fh .tdl.ag:not(:has(> .grp:not(.gone))) { grid-template-columns: auto minmax(0, 1fr); }
+.tdl.ag:not(:has(> .grp:not(.gone))) .dt { display: none; }
+/* 칩 높이는 전과 같다 — 제목 글을 키운 만큼 위아래 여백을 줄였다(.4 → .372em) */
+.chip { display: flex; align-items: center; gap: .5em; padding: .372em .7em; border-radius: .55em; min-width: 0; background: color-mix(in srgb, var(--k) 24%, transparent); color: color-mix(in srgb, var(--k) 30%, var(--fg)); }
+.chip b { font-size: 1.04em; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip > .ic { flex: none; width: 1.05em; height: 1.05em; margin-right: -.12em; } /* 종류 아이콘 — 포털 달력 칩처럼 제목 앞에(widgets.js KIC). 색은 칩 글자색 그대로 (2026-12-09 사용자 '종류별 아이콘도') */
+.chip u { flex: none; text-decoration: none; white-space: nowrap; } /* 팀원 일정의 담당자 이름 — 제목보다 굵지 않게(전: 700 으로 제목 500 을 눌렀다, 2026-12-09) */
+.chip i { font-style: normal; font-size: .84em; opacity: .85; margin-left: auto; white-space: nowrap; max-width: 45%; overflow: hidden; text-overflow: ellipsis; }
+/* 위젯 줄의 장소는 제목이 다 들어가고 남는 자리에(오른쪽 끝에 붙여) — 전엔 제목과 같이 줄어 좁은 칩에서 제목이 두 글자만 남았다. 서너 글자도 안 들어가면 fit 이 뺀다(widgets.js locs).
+   누르면 뜨는 카드(#pop)는 그대로 — 거기서는 제목 · 장소가 줄을 바꿔 다 보인다 (2026-12-09) */
+.w .chip i { flex: 1 1 0; min-width: 0; text-align: right; }
+.ev.now .t { color: var(--fg); font-weight: 700; }
+/* 지금 다음 일정 — 칩 바탕은 그대로 두고 그 일정 색 안쪽 테두리만 더한다(바탕을 빼는 모양은 사용자가 버렸다) (2026-12-04 고도화) */
+.ev.now .chip { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--k) 75%, var(--fg)); }
+.ev.past { opacity: .6; }
+.k-meeting { --k: #4f8cff; } .k-work { --k: #2dbeb4; } .k-edu { --k: #34c77b; } .k-trip { --k: #f5a623; } .k-leave { --k: #ec6e96; } .k-etc { --k: #9aa3b2; } .k-mask { --k: #9aa3b2; }
+.none { font-size: .9em; color: var(--fg3); padding: .3em 0; }
+.more { font-size: .9em; color: var(--fg3); padding-top: .27em; }
+.more .ms { font-size: 1.2em; vertical-align: -.2em; margin-right: .3em; }
+.hr { height: 1px; background: var(--ln); margin: .8em 0 .6em; }
+.big { display: flex; align-items: baseline; gap: .5em; margin-bottom: .6em; }
+.big b { font-size: 2.7em; font-weight: 700; letter-spacing: -.02em; line-height: 1; }
+.big span { color: var(--fg2); }
+.ws { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); margin-bottom: .7em; }
+.wd { text-align: center; }
+.wd span { display: block; font-size: .86em; color: var(--fg3); margin-bottom: .2em; line-height: 1.2; } /* 줄 높이를 줄여 요일 글을 키운 만큼(0.9px)을 되찾는다 — 높게에서 일정 한 줄이 덜 보이던 것 (2026-12-05 최종 검증) */
+/* 날짜 동그라미는 칸보다 크지 않게 — 좁게 · 글자 아주 크게에서 일곱 칸이 판보다 넓어져 일정 줄이 다 숨던 것 (2026-12-04 고도화) */
+.wd b, .mc b { display: inline-grid; place-items: center; width: min(1.75em, 100%); aspect-ratio: 1; height: auto; border-radius: 50%; font-weight: 500; font-variant-numeric: tabular-nums; }
+.wd.on b, .mc.on b { background: var(--ac); color: var(--onac, #0c1016); font-weight: 700; text-shadow: none; }
+.sun span, .sun b { color: color-mix(in srgb, #ff6b6b 62%, var(--fg)); }
+.sat span, .sat b { color: color-mix(in srgb, #6ea8ff 62%, var(--fg)); } /* 토요일(일요일 · 공휴일은 위 빨강) — 오늘 동그라미(.on) · 지난 날(.old) 색이 이긴다 (2026-12-04 고도화) */
+.wd i, .mc i { display: flex; justify-content: center; gap: .2em; height: .42em; margin-top: .15em; }
+.wd i u, .mc i u { width: .38em; height: .38em; border-radius: 50%; background: var(--k); }
+/* 밝은 판 — 토요일 파랑 글(4.4:1)과 일정 점(1.8 ~ 3.2:1)이 흰 판에 묻혀 그 판에서만 진하게(글 4.5:1 · 점 3:1 넘게).
+   :where 로 세기를 그대로 두어 오늘 동그라미 · 지난 날 색이 여전히 이긴다 (2026-12-05 최종 검증) */
+:where(.dk[data-theme=light]) .sat span, :where(.dk[data-theme=light]) .sat b { color: color-mix(in srgb, #6ea8ff 55%, var(--fg)); }
+:where(.dk[data-theme=light]) .wd i u, :where(.dk[data-theme=light]) .mc i u { background: color-mix(in srgb, var(--k) 70%, #000); }
+.mt { font-size: 1.05em; font-weight: 600; margin-bottom: .5em; }
+.mg { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .1em; }
+.mh { font-size: .86em; color: var(--fg3); text-align: center; padding-bottom: .3em; }
+.mc { text-align: center; font-size: .9em; min-height: 2.5em; }
+.mg.nm .mc { text-align: left; }
+/* 이름이 보이는 월간 — 날짜가 칸 왼쪽이라 요일 머리도 날짜 동그라미 가운데에 맞춘다 (2026-12-04 고도화) */
+.mg.nm .mh { text-align: left; padding-left: .48em; }
+.mw { display: contents; } /* 월간 한 주 — 높이가 모자라면 주 단위로 접는다(fit) */
+.mc.old b, .wd.old b { color: var(--fg3); }
+/* 일정이 있는 날 칸 · 일정 줄 — 누르면 그날 일정이 뜬다(바탕화면 판만. 꾸미기 화면은 끌어 옮기는 곳이라 그대로) */
+.mc[data-d], .wd[data-d] { border-radius: .5em; }
+.dk:not(.edit) [data-d] { cursor: pointer; }
+.dk:not(.edit) .mc[data-d]:hover, .dk:not(.edit) .wd[data-d]:hover, .mc.open, .wd.open { background: var(--ch); }
+.dk:not(.edit) .ev[data-d]:hover .chip, .ev.open .chip { background: color-mix(in srgb, var(--k) 38%, transparent); }
+.mc em { display: block; font-style: normal; font-size: .92em; line-height: 1.2; margin: .1em .1em 0; padding: .08em .35em; border-radius: .35em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: color-mix(in srgb, var(--k) 24%, transparent); color: color-mix(in srgb, var(--k) 30%, var(--fg)); }
+.mc s { text-decoration: none; font-size: .92em; color: var(--fg3); margin-left: .4em; }
+.wk { display: flex; align-items: center; gap: .8em; padding: .38em 0; }
+.wk > div { flex: 1; min-width: 0; }
+.wk b { display: block; font-weight: 500; font-size: 1.04em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wk span { display: block; font-size: .9em; color: var(--fg3); margin-top: .1em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 날짜 없는 줄도 날짜 표가 있는 줄과 같은 높이 — 한 줄 목록은 표(.dd)가 줄 높이(2.2em)를 정한다. 빈 '—' 상자를 걷자 그 줄만 낮아 줄 간격이 들쭉날쭉했다 (2026-12-09) */
+.wk.one { padding: .26em 0; box-sizing: border-box; min-height: 2.2em; }
+.wk.one b { font-size: 1em; }
+/* 업무현황 목록(제목 + 태그 두 줄 — .wt) — 줄 사이를 좁혀 한 판에 더 많은 건(한 줄 높이 3.58 → 3.12em) (2026-12-09 사용자가 고른 정보 위계 손질) */
+.wk.wt { padding: .3em 0; }
+.wk.wt b, .wk.wt span { line-height: 1.3; }
+.wk.wt span { margin-top: 0; }
+.wk .dd, .dd { flex: none; display: inline-block; margin-top: 0; font-size: .86em; font-weight: 600; padding: .28em .6em; border-radius: .45em; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: visible; background: color-mix(in srgb, var(--k) 24%, transparent); color: color-mix(in srgb, var(--k) 30%, var(--fg)); text-shadow: none; }
+.dd.hot { --k: #ff5a5a; } .dd.warm { --k: #f5a623; } .dd.cool { --k: #9aa3b2; } .dd.good { --k: #34c77b; }
+/* 마감 지남 — 옅은 빨강(D-day · D-1)과 갈라지게 꽉 찬 진한 빨강 + 흰 글. 바탕을 비치지 않아 어느 디자인 · 사진 위에서도 글 대비 5:1
+   (디자인마다 표 바탕을 덮는 규칙보다 앞서게 [data-theme] 까지 적는다) (2026-12-04 고도화).
+   날짜 없는 업무에는 표를 두지 않는다 — 흐린 '—' 상자가 D-9 표와 같은 무게로 보였다 (2026-12-09 사용자가 고른 정보 위계 손질) */
+.dk[data-theme] .w .dd.late { --k: #ff5a5a; background: color-mix(in srgb, #ff5a5a 76%, #000); color: #fff; }
+/* 테두리만 · 글자만 — 판이 비쳐 D-day 표가 사진에 묻혔다: 표 바탕만 어둡게 받친다(밝은 사진에서도 글 4.5:1, 2026-12-04 고도화 · 글자만은 2026-12-06 사용자 '추천대로 적용') */
+.dk[data-theme=line] .w .dd, .dk[data-theme=bare] .w .dd { background: color-mix(in srgb, var(--k) 40%, rgba(8, 10, 14, .9)); }
+.wk b em { font-style: normal; font-weight: 400; color: var(--fg3); margin-right: .4em; }
+/* 할 일 메모 — 한 줄 = 동그라미 + 제목 (+ 마감 표). 줄 높이는 업무 '한 줄'과 같다(2.2em). 동그라미(.ck)만 눌린다 — 누르는 자리는 그림보다 넉넉히(줄 높이만큼).
+   끝낸 줄(.ok)은 체크 그림 + 줄 그은 흐린 글 · 하위 할 일(.sub)은 동그라미 하나만큼 들여서 (2026-12-09 사용자 '할일메모는 보기/체크만으로 만들어') */
+.tdo { display: flex; align-items: center; gap: .35em; box-sizing: border-box; min-height: 2.2em; }
+.tdo.sub { padding-left: 1.5em; }
+.tdo > .ck { flex: none; display: grid; place-items: center; width: 2em; height: 2.2em; margin-left: -.4em; border-radius: .5em; color: var(--fg3); }
+.tdo > .ck > .ic { display: block; width: 1.3em; height: 1.3em; }
+.tdo > b { flex: 1; min-width: 0; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tdo.ok > b { font-weight: 400; color: var(--fg3); text-decoration: line-through; }
+.tdo.ok > .ck { color: var(--ac); }
+.dk:not(.edit) .tdo > .ck[data-td] { cursor: pointer; }
+.dk:not(.edit) .tdo > .ck[data-td]:hover { color: var(--fg); background: var(--ch); }
+/* 식단 — 식당마다 한 묶음, 위아래로. 메뉴는 이어 적고 낱말 가운데서 꺾지 않는다 */
+.mls { display: grid; gap: .9em; }
+.mls > .mdt { margin-bottom: -.5em; color: var(--fg3); }
+.w:has(> .hd > .cnt) .mdt { display: none; }
+/* 낮은 판 — 식당 이름을 '1학'으로 줄여 왼쪽에 세운다(일품 · 한식 네 줄이 다 남는다) */
+.w:is(.hs-s, .hs-t3, .hs-t2) .mls { gap: .45em; }
+.w:is(.hs-s, .hs-t3, .hs-t2) .mls > .mdt { margin-bottom: -.2em; }
+.w:is(.hs-s, .hs-t3, .hs-t2) .mls > .grp { display: grid; grid-template-columns: 1.8em minmax(0, 1fr); column-gap: .8em; align-items: baseline; }
+.w:is(.hs-s, .hs-t3, .hs-t2) .mls .mll { grid-column: 2; }
+.mls .day { margin: 0 0 .15em; font-weight: 600; color: var(--fg2); }
+.w:is(.hs-s, .hs-t3, .hs-t2) .mls .day { grid-row: 1 / span 2; margin: 0; padding: .12em 0; line-height: 1.5; }
+.w:is(.hs-s, .hs-t3, .hs-t2) .mls .day > span { display: none; }
+.w:is(.hs-s, .hs-t3, .hs-t2) .mls .day::before { content: attr(data-s); }
+.mll { display: flex; gap: .7em; padding: .12em 0; line-height: 1.5; }
+/* '더 낮게' · '가장 낮게'(중식만) — 여백과 줄 사이를 좁힌다. '가장 낮게'에서 두 식당이면 식당마다 한 줄(일품 | 한식) */
+.w:is(.hs-t3, .hs-t2) { padding-top: .75em; padding-bottom: calc(.7em - var(--tight, 0px)); }
+.w:is(.hs-t3, .hs-t2) > .hd { margin-bottom: .3em; }
+.w:is(.hs-t3, .hs-t2) .mls { gap: .25em; }
+.w:is(.hs-t3, .hs-t2) .mls :is(.mll, .day) { padding: 0; line-height: 1.35; }
+.w.hs-t2 .mls:has(> .grp ~ .grp) > .grp { grid-template-columns: 1.8em fit-content(42%) minmax(0, 1fr); }
+.w.hs-t2.sz-s .mls:has(> .grp ~ .grp) > .grp { grid-template-columns: 1.8em minmax(0, 1fr) minmax(0, 1fr); }
+.w.hs-t2 .mls:has(> .grp ~ .grp) .day { grid-row: auto; }
+.w.hs-t2 .mls:has(> .grp ~ .grp) .mll { grid-column: auto; }
+.mll > i { flex: none; font-style: normal; color: var(--fg3); }
+.mll > span { min-width: 0; word-break: keep-all; }
+.mls.cut .mll > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--mc); overflow: hidden; }
+/* 승인 프로그램 로고(IP 현황) — 글 한 줄 높이에 맞춘 칸 · 그림이 없으면 첫 글자 칸 */
+.lgs .lg { display: inline-block; width: 1.25em; height: 1.25em; margin-right: .3em; vertical-align: -.27em; border-radius: .25em; object-fit: contain; }
+.lgs i.lg { font-style: normal; font-size: .84em; width: 1.49em; height: 1.49em; line-height: 1.49em; vertical-align: -.32em; text-align: center; font-weight: 700; color: var(--fg3); background: color-mix(in srgb, var(--fg) 14%, transparent); overflow: hidden; } /* overflow — 글자 칸의 기준선이 칸 아래 끝이 되어 그림 로고와 같은 높이에 앉는다 (2026-12-04 고도화) */
+.nums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5em; margin-bottom: .35em; }
+.dk:not(.edit) .nums [data-ipk] { cursor: pointer; }
+.dk:not(.edit) .nums [data-ipk]:hover, .nums .open { box-shadow: inset 0 0 0 1px var(--fg3); }
+.nums > div { background: var(--ch); border-radius: .7em; padding: .6em .7em; }
+.nums b { display: block; font-size: 1.9em; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.nums span { display: block; font-size: .88em; line-height: 1.19; color: var(--fg3); word-break: keep-all; }
+.sz-s .sm .nums span { font-size: .84em; } /* 좁은 업무 요약은 전 크기 그대로 — 글자 크게 · 아주 크게에서 '7일 안 마감'이 세 줄로 꺾였다 (2026-12-04 고도화) */
+.nums .bad b { color: color-mix(in srgb, #ff5a5a 72%, var(--fg)); }
+.nums .ok b { color: color-mix(in srgb, #34c77b 72%, var(--fg)); }
+.tags { display: flex; gap: .4em; margin-top: .6em; flex-wrap: wrap; }
+.tags:first-child { margin-top: 0; }
+.dk:not(.edit) .tags [data-rq] { cursor: pointer; }
+.dk:not(.edit) .tags [data-rq]:hover, .tags .open { color: var(--fg); box-shadow: inset 0 0 0 1px var(--fg3); }
+.tags span { font-size: .86em; padding: .26em .7em; border-radius: 1em; background: var(--ch); color: var(--fg2); }
+.msg { font-size: 1.02em; line-height: 1.6; color: var(--fg2); }
+
+/* ── 크기(2026-12-03 사용자 '높이 · 너비 개별 조절 · 크기 조합별 내용 배치') — 그리는 규칙은 widgets.js boxOf · fit ──
+   fh = 높이를 정한 위젯: 판 높이 고정, 본문(.bd)은 남는 높이만큼 — 넘치는 줄(.fx)은 fit 이 감춘다(.gone) */
+.w.fh { display: flex; flex-direction: column; }
+.w.fh > .hd { flex: none; }
+.w.fh > .bd { flex: 1 1 auto; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+.w.fh > .bd > * { flex: none; }
+.gone { display: none !important; }
+.lst > .more:empty { display: none; }
+/* 목록으로 끝나는 본문 — 목록이 남는 높이를 받아 '외 n건'이 바닥에 붙는다(전: 바닥에서 30 ~ 45px 떠 있었다). 뒤에 보이는 것이 없을 때만(주간의 다음 주 묶음이 fit 으로 빠졌을 때도).
+   늘기만 하고 줄지는 않는다 — fit 의 넘침 판정은 그대로 (2026-12-04 고도화) */
+.w.fh > .bd > .lst:not(.sg):not(:has(~ :not(.gone))) { flex: 1 0 auto; display: flex; flex-direction: column; }
+.w.fh > .bd > .lst:not(.sg):not(:has(~ :not(.gone))) > .more { margin-top: auto; }
+/* 묶음 안 목록으로 끝나도 — 주간 '다음 주' · 규정 '둘 다' · 오늘 보기 뒤 날짜 · 업무 요약 · 장비 단계 가로: 마지막으로 보이는 묶음과 그 안 목록이 남는 높이를 받는다(전: '외 n건'이 바닥에서 4 ~ 46px 떠 있었다).
+   업무 요약은 줄이 덜렸을 때만 — 다 들어가면 숫자 칸이 받는다(아래 '빈 상태') (2026-12-05 최종 검증) */
+.w.fh > .bd > .grp:has(> .lst):not(:has(~ :not(.gone))), .w.fh .sm:not(.land):has(.fx.gone) > .grp, .w.fh .sm.land > .grp, .w.fh .eqw.land > div:last-child,
+.w.fh .grp > .lst:last-child, .w.fh .tdl:not(.ag) > .lst:not(:has(~ :not(.gone))), .w.fh .eqw.land > div:last-child > .lst { flex: 1 0 auto; display: flex; flex-direction: column; }
+.w.fh .grp > .lst:last-child > .more, .w.fh .tdl > .lst:not(:has(~ :not(.gone))) > .more, .w.fh .eqw.land > div:last-child > .lst > .more { margin-top: auto; }
+/* 빈 상태 — 자료가 0건이면 빈 상태 글이 남는 자리 한가운데(전: 왼쪽 위 회색 한 줄 아래가 통째로 비었다). 오늘 보기는 날짜 아래 자리, 장비 단계의 '보류 · 도입 완료' 줄은 바닥에, 업무 요약은 숫자 칸이 높이를 채운다 (2026-12-04 고도화) */
+.w.fh .td:not(.land), .w.fh .tdl, .w.fh .mor, .w.fh > .bd > .grp:last-child:has(> .none) { flex: 1 1 auto; display: flex; flex-direction: column; } /* 규정 '함께'는 '최근 개정' 머리 아래 자리 가운데 */
+.w.fh > .bd > .none:not(:has(~ :not(.more))), .w.fh .tdl > .none:only-child, .w.fh .mor > .none:only-child, .w.fh > .bd > .grp:last-child > .none:last-child { flex: 1 1 auto; display: grid; place-items: center; text-align: center; font-size: 1.05em; padding: 0; } /* 위아래 여백은 가운데 맞춤이 대신 — 좁고 낮은 주간 · 글자 아주 크게에서 더 넘치지 않게 */
+/* 업무 요약 세로 — 아래 목록이 다 들어가고도 높이가 남으면(숨긴 줄이 없으면) 숫자 칸이 남는 높이를 받는다(전: 업무 1 ~ 3건이면 아래가 통째로 비었다).
+   줄을 덜어 낸 판은 그대로(목록이 받는다 — 위). 숫자 칸 아래 여백은 구분선 위 여백이 대신한다(겹치던 두 여백 가운데 큰 것과 같다) (2026-12-05 최종 검증)
+   늘이기(.full)는 fit 이 줄을 다 잰 뒤에 붙이고 붙여서 넘치면 뗀다 — 늘인 칸은 제 높이를 이름 두 개만큼 잡아(1fr auto 1fr) 다 들어가던 줄까지 덜어 냈다(업무 1건 좁게 × 낮게는 줄 · 구분선이 통째로) */
+.w.fh .sm:not(.land) { flex: 1 1 auto; display: flex; flex-direction: column; }
+.w.fh .sm:not(.land) > .nums { margin-bottom: 0; }
+.w.fh .sm.full > .nums { flex: 1 1 auto; grid-auto-rows: 1fr; }
+.w.fh .sm.full > .nums > div { display: grid; grid-template-rows: 1fr auto 1fr; } /* 숫자는 칸 가운데 — 이름이 두 줄인 칸도 숫자 높이가 같게 */
+.w.fh .sm.full > .nums > div > b { grid-row: 2; }
+.w.fh .sm.full > .nums > div > span { grid-row: 3; align-self: start; }
+/* 월간 — 높이를 정하면 주마다 남는 높이를 나눠 갖는다(모자라면 fit 이 지난 주부터 접음) */
+.w.fh .mg { flex: 1 1 0; min-height: 0; grid-template-rows: auto; grid-auto-rows: minmax(2.15em, 1fr); }
+.w.fh .mc { min-height: 0; overflow: hidden; }
+.w.fh .grp.up { flex: none; }
+/* 가로로 긴 모양(land) — 왼쪽에 날짜 · 숫자 · 달력 · 막대를 세우고 오른쪽에 목록. 판 높이를 그대로 나눠 갖는다(한 줄 = 본문 높이) —
+   넘치는 줄은 칸 밖으로 삐져나와 fit 이 덜어 낸다(그래서 칸마다 overflow 는 건드리지 않는다) */
+.td.land, .sm.land, .ipw.land, .mo.land, .eqw.land { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 0 1.5em; align-items: stretch; }
+.w.fh > .bd > .land { flex: 1 1 0; min-height: 0; }
+.land > * { min-width: 0; min-height: 0; }
+.td.land .big { flex-direction: column; align-items: flex-start; gap: .3em; margin: 0; padding-right: .2em; }
+.td.land .big b { font-size: 3.3em; }
+.hs-m .td.land .big b { font-size: 4.3em; }
+.hs-l .td.land .big b { font-size: 5.2em; }
+.td.land .big span { font-size: .92em; white-space: nowrap; }
+.td.land .tdl > .grp:first-child > .day { margin-top: 0; }
+/* 숫자 셋 — 세로로 세워 판 높이를 셋이 나눠 갖는다. 높이가 넉넉하면 숫자가 커지고(보통), 더 넉넉하면 숫자 아래 이름(높게) */
+.sm.land .nums, .ipw.land .nums { grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(0, 1fr); gap: .35em; margin: 0; min-width: 8em; }
+.sz-l .land > .nums { min-width: 9.5em; }
+.sm.land .nums > div, .ipw.land .nums > div { display: flex; flex-wrap: wrap; align-items: baseline; align-content: center; gap: 0 .55em; padding: .1em .85em; }
+.sm.land .nums b, .ipw.land .nums b { font-size: 1.45em; }
+.sm.land .nums span, .ipw.land .nums span { white-space: nowrap; }
+.hs-m .land > .nums b { font-size: 2.15em; }
+.hs-m .land > .nums span { font-size: .92em; }
+.hs-l .land > .nums > div { flex-direction: column; flex-wrap: nowrap; align-items: flex-start; justify-content: center; gap: .15em; padding: .1em 1.1em; }
+.hs-l .land > .nums b { font-size: 3em; }
+.hs-l .land > .nums span { font-size: 1em; }
+/* 높이를 정한 세로 모양 — 숫자 칸이 높이 단계만큼 커진다 */
+.w.fh.hs-l .bd > .nums b, .w.fh.hs-l .sm:not(.land) > .nums b { font-size: 2.3em; }
+.w.fh.hs-l .bd > .nums > div, .w.fh.hs-l .sm:not(.land) > .nums > div { padding: .8em .9em; }
+/* IP 자리 칸(.lst.sg) — 자리 하나하나(점 색 = 연결 초록 · 끊김 회색 · 잠금 빈 고리). 단 수 --sc 는 너비마다, fit 이 안 넘치는 한 줄여 줄을 늘린다. 줄 높이는 남는 만큼(2em ~ 3em) */
+.w { --sc: 2; }
+.w.sz-s { --sc: 1; } /* 좁은 판은 한 단 — 두 단이면 자리 이름이 한 글자로 잘렸다 (2026-12-04 고도화) */
+.w.sz-l { --sc: 3; }
+.w.sz-m .land { --sc: 1; }
+.w.sz-l .land { --sc: 2; }
+.lst.sg { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; }
+.w.fh > .bd > .lst.sg { flex: 0 1 auto; min-height: 0; margin-top: .25em; }
+.lst.sg > .li { flex: 0 1 auto; min-height: 0; display: grid; grid-template-columns: repeat(var(--sc), minmax(0, 1fr)); grid-auto-rows: minmax(2em, 3em); gap: .3em .4em; }
+.lst.sg > .more { flex: none; }
+.se { display: flex; align-items: center; gap: .45em; min-width: 0; padding: 0 .7em; border-radius: .55em; background: var(--ch); font-size: .93em; }
+.se u { flex: none; width: .5em; height: .5em; border-radius: 50%; background: var(--k); text-decoration: none; }
+.se em { flex: none; font-style: normal; color: var(--fg3); font-variant-numeric: tabular-nums; }
+.se b { flex: 1 1 2.5em; min-width: 2.5em; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.se i { flex: 0 1 auto; min-width: 0; margin-left: auto; padding-left: .4em; font-style: normal; font-size: .9em; color: var(--fg3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.se.s-on { --k: #34c77b; }
+/* 끊김 = 회색 점 · 여느 바탕 — 컴퓨터를 끈 자리일 뿐이라 알리는 색(빨강)을 쓰지 않는다. '몇 시간째'는 읽는 값이라 흐리지 않게 (2026-12-09 사용자 '강조해서 나타낼필요가 없어') */
+.se.s-off { --k: var(--fg3); }
+.se.s-off i { color: var(--fg2); }
+/* 끊김 · 잠금 자리는 한 줄 통째로 — 이름 · 몇 분째가 다 보이게(2026-12-04 고도화). 끊김 · 잠금 자리가 모두 한 칸에 다 들어가면(.cell — widgets.js fit) 다른 자리처럼 한 칸 —
+   보통 · 넓게에서 한눈에 보이는 자리가 줄던 것. 하나라도 안 들어가면 모두 한 줄(차례 그대로 · 사이가 안 빈다) (2026-12-06 사용자 '추천대로 적용') */
+.lst.sg > .li:not(.cell) > .se.s-off, .lst.sg > .li:not(.cell) > .se.s-lock { grid-column: 1 / -1; }
+.se.s-lock u { background: transparent; box-shadow: inset 0 0 0 1.5px var(--fg3); }
+/* 확인 멈춤 · 아직 안 잰 자리 — 연결 · 끊김을 모른다: 회색 점 · 이름도 흐리게 (2026-12-04 고도화) */
+.se.s-use { --k: var(--fg3); color: var(--fg2); }
+/* 가로 모양 오른쪽 칸에 자리가 있는데 한 곳도 안 들어가면(확인 멈춤 · 낮게 — 마지막 확인 줄이 남아 자리 몫이 모자란다) 발치 줄들을 칸 높이에 나눠 둔다 — 위가 비던 것.
+   자리가 아예 없는 판(0곳)은 그대로 (2026-12-04 고도화) */
+.ipr:has(> .lst.sg):not(:has(.se:not(.gone))) > .ft { flex: 1 1 auto; align-content: space-between; }
+/* 세로 모양(보통 · 높게)도 같다 — 글자가 크면 자리 한 곳도 안 들어가 숫자와 발치 사이가 비었다(2026-12-10 부터 글자가 창을 안 키운다 · 글자 1 에서는 자리가 들어가 그대로) */
+:is(.hs-m, .hs-l) .bd:has(> .lst.sg):not(:has(.se:not(.gone))) > .ft { flex: 1 1 auto; align-content: space-between; }
+/* IP 칸 카드의 쪽(widgets.js ipPop) — 쪽을 한 칸에 겹쳐 두고 하나만 보인다: 카드 높이 = 가장 긴 쪽 (2026-12-04 고도화) */
+.ipl { display: grid; }
+.ipl > div { grid-area: 1 / 1; min-width: 0; }
+.ipl > div:not(.on) { visibility: hidden; }
+/* 바닥 줄(다음 재승인 · 마지막 확인) — 판 바닥에 붙는다 */
+.ipr { display: flex; flex-direction: column; }
+.ipr > * { flex: none; }
+.ipr > .lst.sg { flex: 0 1 auto; }
+.ft { margin-top: auto; display: grid; grid-template-columns: minmax(0, 1fr); column-gap: 1.6em; }
+.lst.sg + .ft { padding-top: .35em; }
+.sz-l .bd > .ft { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* 승인 프로그램 로고 줄은 발치 두 단을 통째로 — 한 칸에 갇혀 반쯤 잘리던 것. 그래도 넘치면 끝에 '+n'(widgets.js fit) (2026-12-04 고도화) */
+.ft > .wk:has(.lgs) { grid-column: 1 / -1; }
+.lgs .lgn { font-style: normal; font-weight: 600; color: var(--fg3); margin-left: .1em; }
+/* 월간 가로 — 달력 왼쪽 · 다가오는 일정 오른쪽 */
+.mo.land { grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); gap: 0 1.7em; }
+.mol { display: flex; flex-direction: column; }
+/* 오른쪽 칸은 좁다 — 장소는 빼고, 시간 칸은 보이는 줄 가운데 가장 긴 시간 글만큼만(줄마다 같은 폭 — subgrid) 두어 제목 자리를 늘린다.
+   오늘 일정은 시각만이라 다른 날 줄이 빠지면 시간 칸이 좁아진다(장소는 누르면 뜨는 카드에) (2026-12-04 고도화) */
+.mo.land .chip i { display: none; }
+.mo.land .mor { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-content: start; column-gap: .6em; }
+.mo.land .mor > * { grid-column: 1 / -1; }
+.mo.land .mor > .ev { grid-template-columns: subgrid; }
+.mo.land .mor:has(> .none:only-child) { align-content: stretch; } /* 다가오는 일정이 없으면 빈 상태 글이 오른쪽 칸 한가운데 — 위 줄(start)에 눌려 칸 위에 붙어 있었다 (2026-12-04 고도화) */
+.mol > .mt { flex: none; }
+.hs-s .mol > .mt { display: none; }
+/* 장비 단계 가로 — 단계 칸 왼쪽(칸이 판 높이를 나눠 갖는다) · 다가오는 일정 오른쪽 */
+.eqw.land { grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 0 1.8em; }
+.eqw.land > div:first-child { display: flex; flex-direction: column; }
+.eqw.land > div:first-child > .stg { flex: 1 1 auto; grid-auto-rows: minmax(0, 1fr); }
+.eqw.land > div:first-child > .more { flex: none; }
+/* 원내 규정 주제 칸(.tags.tl) — 주제만 보는 보기에서 높이를 정하면 주제 단추가 판을 나눠 채운다(단 수 --tn 은 widgets.js) */
+.w.fh > .bd > .tags.tl { flex: 1 1 0; min-height: 0; display: grid; grid-template-columns: repeat(var(--tn, 2), minmax(0, 1fr)); grid-auto-rows: minmax(2em, 1fr); gap: .45em; margin-top: 0; }
+.tags.tl span { display: grid; place-items: center; padding: .2em .5em; border-radius: .8em; font-size: 1em; font-weight: 500; text-align: center; overflow: hidden; }
+/* 높이를 키우면 글자도 — 큰 칸에 작은 글자만 있어 비어 보이던 것 (2026-12-04 고도화) */
+.hs-m .tags.tl span { font-size: 1.2em; }
+.hs-l .tags.tl span { font-size: 1.45em; font-weight: 600; }
+.w.sz-s.hs-l .tags.tl span { font-size: 1.2em; } /* 좁고 높은 판은 폭이 글자를 정한다 — 1.3em 부터 네 글자 주제가 두 줄로 꺾였다(글자 1.3배) (2026-12-04 고도화) */
+/* 원내 규정 '검색만' 높이 — 판 전체가 검색 단추 한 줄. 손잡이는 낮은 판에 맞춰 줄인다 (2026-12-07 사용자 '검색만 가능하게 창높이가 완전 낮아도 괜찮아') */
+.w.hs-xs { padding: 0; }
+.hs-xs > .bd, .hs-xs .rs { border-radius: inherit; }
+.w.hs-xs .rs { flex: 1 1 auto; display: flex; align-items: center; gap: .5em; padding: 0 1.302em; font-size: .96em; font-weight: 600; color: var(--fg2); white-space: nowrap; }
+.hs-xs .rs .ms { font-size: 1.32em; color: var(--ac); }
+.hs-xs .rs[data-rk] { cursor: pointer; }
+.hs-xs .rs[data-rk]:hover, .hs-xs .rs.open { color: var(--fg); box-shadow: inset 0 0 0 1px var(--fg3); }
+/* IP '숫자만'(.ipb) — 규정 '검색만' 줄과 같은 높이 · 같은 꼴의 한 줄: 아이콘 + 연결 · 끊김 · 잠금 숫자. 숫자를 누르면 그 자리들 카드 (2026-12-09 사용자 'ip현황 위젯도 더 낮은 모드') */
+.hs-xs .ipb { border-radius: inherit; }
+.w.hs-xs .ipb { flex: 1 1 auto; display: flex; align-items: center; gap: .4em; padding: 0 .62em 0 1.302em; font-size: .96em; color: var(--fg2); white-space: nowrap; overflow: hidden; }
+.hs-xs .ipb > .ms { font-size: 1.32em; color: var(--ac); margin-right: .22em; }
+/* 상태 칸 — 줄을 셋이 똑같이 나눠 갖는다(넓은 판에서 왼쪽에 몰려 오른쪽이 비던 것). 점은 자리 줄(.se u)과 같은 크기 · 같은 색 (2026-12-09 사용자 '가장 낮은 창 ui가 너무 대충') */
+.hs-xs .ipb > span:not(.ms), .hs-xs .ipb > em { flex: 1 1 0; min-width: 0; height: min(2.3em, 100% - 4px); display: flex; align-items: center; justify-content: center; gap: .42em; border-radius: .6em; background: var(--ch); }
+.hs-xs .ipb u { flex: none; width: .5em; height: .5em; border-radius: 50%; background: var(--k, var(--fg3)); text-decoration: none; }
+.hs-xs .ipb .s-on { --k: #34c77b; }
+.hs-xs .ipb .s-lock u { background: transparent; box-shadow: inset 0 0 0 1.5px var(--fg3); }
+.hs-xs .ipb b { font-weight: 700; color: var(--fg); font-variant-numeric: tabular-nums; }
+.hs-xs .ipb > em { flex-grow: 2; font-style: normal; font-weight: 600; color: color-mix(in srgb, #ff5a5a 72%, var(--fg)); }
+.dk:not(.edit) .hs-xs .ipb [data-ipk] { cursor: pointer; }
+.dk:not(.edit) .hs-xs .ipb [data-ipk]:hover, .hs-xs .ipb .open { color: var(--fg); box-shadow: inset 0 0 0 1px var(--fg3); }
+/* 칸에 글이 안 들어가는 판(좁게 × 글자 아주 크게 — widgets.js fit 이 .bare 를 붙인다)은 칸 바탕 없이 점 + 글만 붙여 쓴다 */
+.w.hs-xs .ipb.bare { gap: .5em; padding: 0 .7em 0 1em; }
+.hs-xs .ipb.bare > span:not(.ms), .hs-xs .ipb.bare > em { flex: 0 1 auto; height: auto; gap: .3em; background: none; box-shadow: none; }
+.w.hs-xs > .hdl.c { height: min(var(--k), 40%); }
+.w.hs-xs > .hdl.h-e, .w.hs-xs > .hdl.h-w { display: none; }
+.w.hs-xs > .rzt { top: calc(100% + .8em); bottom: auto; }
+/* 장비 단계 칸 — 4 × 2(좁게 · 가로 모양은 아래 .ln). 칸이 남는 높이를 나눠 갖고, 아래 다가오는 일정이 다 안 들어가면('외 n건') 칸은 제 높이만 (2026-12-07 사용자 '3안으로') */
+.stg.tl { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .4em; }
+.w.fh > .bd > .stg.tl { flex: 1 1 0; min-height: 0; grid-auto-rows: minmax(0, 1fr); }
+.w.fh > .bd > .stg.tl:has(~ .grp:not(.gone)) { flex: 1 0 auto; grid-auto-rows: minmax(3.1em, auto); }
+.w.fh > .bd > .stg.tl:has(~ .grp:not(.gone) .gone), .w.fh > .bd > .stg.tl ~ .grp:not(:has(.gone)) { flex: none; }
+.stg.tl ~ .grp > .hr { margin: .5em 0 .35em; }
+.stg.tl .sg { min-width: 0; padding: .42em .6em .45em; border-radius: .6em; background: var(--ch); display: flex; flex-direction: column; justify-content: center; }
+.stg.tl .sg b { display: block; font-size: 1.45em; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.stg.tl .sg span { display: block; font-size: .84em; color: var(--fg2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stg.tl .sg.zero b, .stg.tl .sg.zero span { color: var(--fg3); }
+.stg.tl .sg.zero b { font-weight: 500; }
+.stg.tl + .more { padding-top: .5em; }
+.hs-s .stg.tl .sg { padding: .3em .55em .32em; }
+.hs-s .stg.tl .sg b { font-size: 1.3em; }
+/* 좁게 · 가로 모양 단계 칸(.ln) — 2 × 4 · 칸마다 이름 왼쪽 · 수 오른쪽 한 줄(widgets.js eqBody, 2026-12-06 사용자 시안 고름) */
+.stg.tl.ln { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .3em; }
+.w.fh > .bd > .stg.tl.ln:has(~ .grp:not(.gone)) { grid-auto-rows: minmax(1.95em, auto); }
+.stg.tl.ln .sg { flex-direction: row; align-items: center; justify-content: space-between; gap: .3em; padding: .3em .5em; }
+.stg.tl.ln .sg span { min-width: 0; }
+.stg.tl.ln .sg b { flex: none; font-size: 1.05em; line-height: 1; }
+/* 끝 잡고 크기 바꾸기(2026-12-03 사용자 '커서가 잘 안 바뀐다 · 모서리가 잘 안 잡힌다 · 바꾸다가 놓친다') — Lively 안에서는 커서 모양을 못 바꾼다(바탕화면이 화살표로 되돌린다).
+   그래서 눈에 보이는 것으로: 고른 위젯에 손잡이 여덟(.hdl), 마우스가 잡히는 띠에 들어오면 그 손잡이가 강조색으로(data-rz),
+   끄는 동안 마우스를 따라오는 네모(.rzo) + 지금 크기 이름(.rzt).
+   --hz = 꾸미기 화면처럼 줄여 그린 곳에서 손잡이를 그만큼 키우는 값 */
+/* 손잡이(.hdl — 고른 위젯에만 render 가 붙인다): 네 귀퉁이 = 모서리를 따라 휜 꺾쇠, 네 변 가운데 = 짧은 막대.
+   위젯 안쪽에 희미하게(글자색 — 밝은 판은 어둡게) 있다가, 잡히는 띠에 마우스가 오면 그 손잡이만 강조색으로 커진다
+   (data-rz — 2026-12-08 사용자 '위젯창 안쪽에 손잡이만 희미하게 · 호버하면 지금처럼 파랗게 커지게'. 예전 = 위젯 밖 7px 의 흰 손잡이 + 테두리) */
+.w > .hdl { --u: calc(var(--hz, 1) * var(--z, 1)); --t: calc(3px * var(--u)); --o: calc(4px * var(--u)); --hc: color-mix(in srgb, var(--fg) 36%, transparent); position: absolute; z-index: 3; box-sizing: border-box; pointer-events: none; border: 0 solid var(--hc);
+  transition: border-color var(--mo), background-color var(--mo), transform var(--mo); }
+/* 판이 없는 디자인은 사진 위에 바로 놓인다 — 옅은 그림자를 받친다 */
+.dk[data-theme=line] .w > .hdl, .dk[data-theme=bare] .w > .hdl { filter: drop-shadow(0 0 calc(1px * var(--u)) rgba(0, 0, 0, .7)); }
+.w > .hdl.c { --k: max(calc(20px * var(--u)), calc(var(--r, 14px) + 4px * var(--u))); --cr: max(calc(2px * var(--u)), calc(var(--r, 14px) - 4px * var(--u))); width: var(--k); height: var(--k); }
+.w > .hdl.h-nw { left: var(--o); top: var(--o); border-top-width: var(--t); border-left-width: var(--t); border-top-left-radius: var(--cr); }
+.w > .hdl.h-ne { right: var(--o); top: var(--o); border-top-width: var(--t); border-right-width: var(--t); border-top-right-radius: var(--cr); }
+.w > .hdl.h-sw { left: var(--o); bottom: var(--o); border-bottom-width: var(--t); border-left-width: var(--t); border-bottom-left-radius: var(--cr); }
+.w > .hdl.h-se { right: var(--o); bottom: var(--o); border-bottom-width: var(--t); border-right-width: var(--t); border-bottom-right-radius: var(--cr); }
+.w > .hdl.h-nw { transform-origin: 0 0; } .w > .hdl.h-ne { transform-origin: 100% 0; } .w > .hdl.h-sw { transform-origin: 0 100%; } .w > .hdl.h-se { transform-origin: 100% 100%; }
+.w > .hdl.b { background: var(--hc); border-radius: 99px; }
+.w > .hdl.h-n, .w > .hdl.h-s { left: 50%; width: calc(22px * var(--u)); height: var(--t); margin-left: calc(-11px * var(--u)); }
+.w > .hdl.h-e, .w > .hdl.h-w { top: 50%; height: calc(22px * var(--u)); width: var(--t); margin-top: calc(-11px * var(--u)); }
+.w > .hdl.h-n { top: var(--o); } .w > .hdl.h-s { bottom: var(--o); } .w > .hdl.h-w { left: var(--o); } .w > .hdl.h-e { right: var(--o); }
+.w[data-rz=nw] > .hdl.h-nw, .w[data-rz=ne] > .hdl.h-ne, .w[data-rz=sw] > .hdl.h-sw, .w[data-rz=se] > .hdl.h-se { border-color: var(--ac); transform: scale(1.4); }
+.w[data-rz=n] > .hdl.h-n, .w[data-rz=s] > .hdl.h-s { background: var(--ac); transform: scale(1.9, 1.5); }
+.w[data-rz=e] > .hdl.h-e, .w[data-rz=w] > .hdl.h-w { background: var(--ac); transform: scale(1.5, 1.9); }
+/* 옮기기를 켠 동안(.held — 머리 줄의 십자) — 속은 흐리게, 가운데에 손잡이. 위젯에 올리면 손잡이가 강조색 = 어디든 잡으면 옮겨진다.
+   크기가 잡히는 가장자리(data-rz) · 십자 단추 위에서는 켜지지 않는다 (2026-12-08 사용자 '끌기이동용 잡기손잡이를 만들던지 창 어디든 잡아도 옮겨지게') */
+.w.held > .bd { opacity: .35; }
+.w > .grip { position: absolute; z-index: 2; left: 50%; top: 50%; width: 3.6em; height: 2em; margin: -1em 0 0 -1.8em; display: grid; place-items: center; border-radius: 99px; color: #d5d9e0; background: rgba(22, 25, 32, .94);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, .22), 0 4px 14px rgba(0, 0, 0, .35); text-shadow: none; transition: background-color var(--mo), color var(--mo), transform var(--mo); }
+.w > .grip .ms { font-size: 1.6em; transform: rotate(90deg); }
+.w.held:hover:not([data-rz]):not(:has(.mv:hover, .tn-gear:hover, .tn-off:hover)) > .grip, .w.held.drag > .grip { color: var(--onac, #0c1016); background: var(--ac); transform: scale(1.12); }
+/* 끄는 동안 손을 따라오는 네모 — 강조색 얇은 선 + 아주 옅은 칠(위젯은 단계로 붙고 네모는 손을 그대로 따라온다) */
+.rzo { position: absolute; z-index: 6; box-sizing: border-box; border: calc(1.5px * var(--hz, 1)) solid color-mix(in srgb, var(--ac) 85%, transparent); border-radius: var(--r, 14px);
+  background: color-mix(in srgb, var(--ac) 9%, transparent); box-shadow: 0 0 0 calc(1px * var(--hz, 1)) rgba(0, 0, 0, .3); pointer-events: none; }
+.rzo[hidden] { display: none; }
+/* 끌어 옮기는 위젯은 잠깐 막힌 판으로 — 유리 판은 묶음이 판 뒤에 그려, 끄는 동안 아래 위젯 글과 섞여 읽을 수 없었다. 놓일 자리 틀(.rzo) 위에 뜬다 (2026-12-04 고도화) */
+.dk.edit[data-theme] .w.drag { background: rgb(22, 25, 32); box-shadow: 0 18px 48px rgba(0, 0, 0, .5); }
+.dk.edit[data-theme=light] .w.drag { background: #fff; }
+.w > .rzt { position: absolute; left: 50%; bottom: .8em; transform: translateX(-50%); z-index: 3; padding: .35em .8em; border-radius: .6em; background: rgba(12, 14, 18, .86); color: #fff; font-size: .9em; font-weight: 600; white-space: nowrap; pointer-events: none; text-shadow: none; }
+/* 크기 조절 화살표는 브라우저에서만 — Lively 안(.by-shell)에서는 바탕화면(탐색기)이 커서를 보통 화살표로 되돌려 둘이 번갈아 깜박였다.
+   거기서는 잡히는 변 · 모서리가 밝아지는 것(data-rz)만으로 알린다 (2026-12-10 사용자 '모서리주변에 커서갖다대면 화살표 깜박거릴때가 있어 나오려면 나오게하던지 안나오려면 안나오게하던지') */
+.dk:not(.by-shell)[data-rzc=ew], .dk:not(.by-shell)[data-rzc=ew] .w { cursor: ew-resize !important; }
+.dk:not(.by-shell)[data-rzc=ns], .dk:not(.by-shell)[data-rzc=ns] .w { cursor: ns-resize !important; }
+.dk:not(.by-shell)[data-rzc=nwse], .dk:not(.by-shell)[data-rzc=nwse] .w { cursor: nwse-resize !important; }
+.dk:not(.by-shell)[data-rzc=nesw], .dk:not(.by-shell)[data-rzc=nesw] .w { cursor: nesw-resize !important; }
+/* 움직임 줄이기(윈도우 설정 '애니메이션 효과' 끔)를 따른다 — 바뀐 모양은 바로 (2026-12-04 고도화) */
+@media (prefers-reduced-motion: reduce) { .w, .w *, #tn *, #tn *::after, #pop * { transition: none !important; } }
+
+/* ── 설정 창(#tn) ── 바탕화면의 톱니(index.html)와 꾸미기 주소(edit.html)가 같이 쓴다(그리기는 widgets.js panel · 2026-12-07 사용자 '디자인도 통일').
+   위젯 크기 · 디자인과 상관없이 늘 같은 어두운 창. 치수는 em(화면보다 길면 글자를 줄여 통째로 맞춘다).
+   왼쪽 = 위젯마다 한 줄 + 배치 · 크기 + 모양, 오른쪽 = 고른 것의 설정(가장 긴 '모양'(바탕색까지 펴면 435px)보다 조금 높게 잡아, 고르는 것에 따라 창이 줄었다 늘었다 하지 않게) */
+#tn { position: absolute; z-index: 20; width: 40em; font-size: 13.5px; line-height: 1.4; color: #e6e8ec; background: #171a20; border: 1px solid #2a2e37; border-radius: 12px;
+      box-shadow: 0 12px 40px rgba(0, 0, 0, .5); user-select: none; cursor: default; --ac: #5b9dff; }
+#tn[hidden] { display: none; }
+#tn * { box-sizing: border-box; }
+#tn button { font: inherit; color: inherit; border: 0; background: none; padding: 0; margin: 0; cursor: pointer; }
+#tn .tn-hd { display: flex; align-items: center; gap: .3em; padding: .45em .55em .45em 1.05em; border-bottom: 1px solid #23262d; }
+#tn .tn-hd > b { font-weight: 600; }
+#tn.mv { opacity: .92; }
+#tn .tn-st { margin-left: auto; font-size: .88em; color: #8b909a; white-space: nowrap; }
+#tn .tn-st.bad { color: #ff8f8f; }
+#tn .tn-x { margin-left: .4em; display: grid; place-items: center; width: 2em; height: 2em; border-radius: .5em; color: #8b909a; }
+#tn .tn-x .ms { font-size: 1.4em; }
+#tn .tn-x:hover { color: #fff; background: #262a33; }
+#tn .tn-bd { display: grid; grid-template-columns: 13em minmax(0, 1fr); }
+#tn .tn-nav { display: flex; flex-direction: column; gap: 2px; padding: .5em; border-right: 1px solid #23262d; }
+#tn .tn-it { display: flex; align-items: center; gap: .5em; height: 2.5em; padding: 0 .5em 0 .6em; border-radius: .55em; color: #a3a8b2; cursor: pointer; }
+#tn .tn-it > .ms { flex: none; font-size: 1.3em; }
+#tn .tn-it > b { flex: 1; min-width: 0; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#tn .tn-it:hover { color: #fff; }
+#tn .tn-it.on { background: #262a33; color: #fff; }
+#tn .tn-it.on > b { font-weight: 600; }
+#tn .tn-it.on > .ms { color: var(--ac); }
+#tn .tn-it.off > .ms, #tn .tn-it.off > b { opacity: .75; }
+#tn .tn-sep { height: 1px; background: #23262d; margin: .4em .2em; }
+#tn .tn-pane { padding: .55em 0 .7em; min-height: 33.4em; }
+#tn .tn-row { display: grid; grid-template-columns: 4.2em minmax(0, 1fr); align-items: center; gap: .8em; padding: .32em .9em; }
+#tn .tn-row > label { color: #a3a8b2; font-size: .93em; }
+#tn .tn-row.wide { grid-template-columns: minmax(0, 1fr) auto; }
+#tn .tn-seg { display: flex; flex-wrap: wrap; background: #111317; border: 1px solid #262a32; border-radius: .6em; padding: 2px; gap: 2px; }
+#tn .tn-seg button { flex: 1 1 0; min-width: 0; padding: .42em .5em; border-radius: .45em; color: #a3a8b2; font-size: .93em; white-space: nowrap; }
+/* 다섯 칸(글자 크기 — 아주 작게 … 아주 크게) — 같은 너비로 한 줄에 들어가게 옆 여백과 글자를 조금 줄인다(네 칸 줄은 그대로) (2026-12-08) */
+#tn .tn-seg.n5 button { padding: .483em .1em; font-size: .88em; } /* 위아래 .483em = 네 칸 줄과 같은 높이 */
+#tn .tn-seg button:hover { color: #fff; }
+#tn .tn-seg button.on { background: #2a2f39; color: #fff; font-weight: 600; }
+#tn .dis { opacity: .35; filter: grayscale(1); pointer-events: none; }
+/* 스위치 — 창을 새로 그려도 미끄러지게 slideSw() 가 전 상태에서 움직임 없이(.still) 시작한다 */
+#tn .tn-sw { flex: none; width: 2.5em; height: 1.5em; border-radius: .75em; background: #3a3f4a; position: relative; cursor: pointer; transition: background var(--mo); }
+#tn .tn-sw::after { content: ''; position: absolute; top: .15em; left: .15em; width: 1.2em; height: 1.2em; border-radius: 50%; background: #fff; transition: left var(--mo); }
+#tn .tn-sw.on { background: var(--ac); }
+#tn .tn-sw.on::after { left: 1.15em; }
+#tn .tn-sw.still, #tn .tn-sw.still::after { transition: none; }
+#tn .tn-dots { display: flex; gap: .7em; flex-wrap: wrap; }
+#tn .tn-dots span { width: 1.55em; height: 1.55em; border-radius: 50%; cursor: pointer; }
+#tn .tn-dots .on { box-shadow: 0 0 0 2px #171a20, 0 0 0 4px #fff; }
+#tn .tn-rng { display: flex; align-items: center; gap: .7em; }
+/* 불투명도 · 배경 흐림 = 누르는 칸 줄(누른 칸까지 켜짐). 끄는 손잡이는 없다 — Lively 에서 누른 채 끌면 바탕화면이 선택 네모를 같이 그린다(2026-12-03 사용자 '바탕화면 드래그도 함께 된다') */
+#tn .tn-lvl { flex: 1; min-width: 0; display: flex; gap: 3px; }
+#tn .tn-lvl button { flex: 1; min-width: 0; height: 1.7em; display: grid; align-items: center; }
+#tn .tn-lvl button::after { content: ''; height: .55em; border-radius: .15em; background: #2f343f; }
+#tn .tn-lvl button:hover::after { background: #485060; }
+#tn .tn-lvl button.on::after { background: var(--ac); }
+#tn .tn-rng output { width: 2em; text-align: right; font-size: .9em; color: #8b909a; font-variant-numeric: tabular-nums; }
+/* 단계 슬라이더(전체 크기 · 글자 크기) — 칸마다 위에 그 크기의 그림, 아래에 줄(::before)과 점(::after). 고른 칸의 점이 손잡이, 그 앞 칸까지 줄이 강조색.
+   줄은 첫 점 가운데에서 끝 점 가운데까지(첫 칸 왼쪽 절반 · 끝 칸 오른쪽 절반은 비운다). 칸은 단추라 눌러도 되고, 누른 채 옆으로 움직여도 고른다(widgets.js sldStart)
+   (2026-12-09 사용자 "'가'의 크기를 작게에서 크게까지 나눠주고 슬라이더로 · 전체크기도 … 상징성있는걸로 두고 슬라이더로") */
+#tn .tn-row.sl { align-items: end; }
+#tn .tn-row.sl > label { padding-bottom: .18em; }
+#tn .tn-sld { --off: #2f343f; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+#tn .tn-sld button { display: grid; grid-template-rows: 2.25em 1.5em; justify-items: center; align-items: center; padding: 0; color: #8b909a; --a: var(--off); --b: var(--off); }
+#tn .tn-sld button > i { grid-row: 1; align-self: end; margin-bottom: .22em; font-style: normal; line-height: 1; }
+#tn .tn-sld button::before { content: ''; grid-area: 2 / 1; justify-self: stretch; height: 3px; background: linear-gradient(to right, var(--a) 50%, var(--b) 50%); }
+#tn .tn-sld button::after { content: ''; grid-area: 2 / 1; width: .5em; height: .5em; border-radius: 50%; background: #4a5160; }
+#tn .tn-sld button.lo { --a: var(--ac); --b: var(--ac); }
+#tn .tn-sld button.on { --a: var(--ac); color: #fff; }
+#tn .tn-sld button:first-child { --a: transparent; }
+#tn .tn-sld button:last-child { --b: transparent; }
+#tn .tn-sld button.lo::after { background: var(--ac); }
+#tn .tn-sld button.on::after { width: 1.05em; height: 1.05em; background: #fff; box-shadow: inset 0 0 0 .24em var(--ac); }
+#tn .tn-sld button:hover { color: #fff; }
+#tn .tn-sld button:not(.on):hover::after { background: #fff; }
+/* 자리가 모자라 못 고르는 배율 — 흐리게, 올려도 그대로 */
+#tn .tn-sld button.no, #tn .tn-sld button.no:hover { color: #4a4f5a; cursor: default; }
+#tn .tn-sld button.no::after, #tn .tn-sld button.no:hover::after { background: #333842; }
+/* 배율(옛 전체 크기)의 그림 = 위젯 판(머리 줄 + 글 두 줄) · 글자 크기의 그림 = '가' — 크기는 그 단계의 실제 비율(font-size) */
+#tn .tn-sld .wg { position: relative; width: 1.5em; height: 1.1em; border-radius: .2em; box-shadow: inset 0 0 0 1.5px currentColor; }
+#tn .tn-sld .wg::before { content: ''; position: absolute; left: .24em; top: .24em; width: .46em; height: .13em; border-radius: .07em; background: currentColor; box-shadow: 0 .26em 0 0 color-mix(in srgb, currentColor 45%, transparent), .26em .26em 0 0 color-mix(in srgb, currentColor 45%, transparent), 0 .49em 0 0 color-mix(in srgb, currentColor 45%, transparent); }
+#tn .tn-sld .ga { font-weight: 600; }
+/* 배율 — 점 아래 줄에 값(%) · 고른 칸만 밝게(단추 글자색). 이름 '배율'은 그대로 줄(점) 높이에 (2026-12-10 사용자 '배율로 바꿔') */
+#tn .tn-sld button:has(> b) { grid-template-rows: 2.25em 1.5em 1.1em; }
+#tn .tn-sld button > b { grid-row: 3; align-self: start; font-weight: 400; font-size: .8em; line-height: 1; font-variant-numeric: tabular-nums; }
+#tn .tn-sld button.on > b { font-weight: 600; }
+#tn .tn-row.sl:has(.tn-sld b) > label { padding-bottom: calc(.18em + 1.1em / .93); }
+/* 미리보기 단추(배치 · 디자인 · 모서리) — 이름은 위에 한 줄, 단추는 칸 너비를 나눠 갖는다 */
+#tn .tn-blk { padding: .3em .9em .5em; }
+#tn .tn-blk > label { display: block; color: #a3a8b2; font-size: .93em; margin-bottom: .35em; }
+#tn .tn-tiles { display: grid; gap: .4em; }
+#tn .tn-tiles button { display: flex; flex-direction: column; gap: .3em; min-width: 0; padding: .3em .3em .28em; border-radius: .55em; background: #111317; border: 1px solid #262a32;
+                       color: #a3a8b2; font-size: .88em; text-align: center; white-space: nowrap; }
+#tn .tn-tiles button:hover { color: #fff; border-color: #3d424d; }
+#tn .tn-tiles button.on { color: #fff; font-weight: 600; background: #1d2129; border-color: var(--ac); box-shadow: inset 0 0 0 1px var(--ac); }
+#tn .pv { display: block; position: relative; overflow: hidden; border-radius: .35em; font-style: normal; }
+#tn .pv b, #tn .pv u { position: absolute; display: block; }
+/* 배치 — 어두운 화면 위 밝은 네모(사용자 '색 있는 그러데이션이라 창들이 잘 안 보인다'), 아래 띠 = 작업 표시줄 */
+#tn .pv.scr { background: #0c0e12; box-shadow: inset 0 0 0 1px #2a2e37; }
+#tn .pv.scr.gr { background-image: linear-gradient(to right, rgba(255, 255, 255, .13) 1px, transparent 1px), linear-gradient(to bottom, rgba(255, 255, 255, .13) 1px, transparent 1px); }
+#tn .pv.scr b { background: #d5dae2; border-radius: 1px; }
+#tn .pv.scr u { left: 0; right: 0; bottom: 0; background: #262a33; }
+/* 디자인 — 하늘 + 해가 판 뒤를 지나가게 깔아, 비치는 판(유리) · 막힌 판(어두운 · 밝은) · 테두리만 · 글자만이 갈린다. 판은 크게 */
+#tn .pv.th { height: 3.8em; background: radial-gradient(circle at 70% 34%, #ffd889 0 20%, transparent 21%), linear-gradient(180deg, #5b86cc, #1c2845); }
+#tn .pv .card { left: 9%; right: 9%; top: 13%; bottom: 13%; display: flex; flex-direction: column; justify-content: center; gap: .3em; padding: 0 .5em; overflow: hidden;
+                --fg: #eef1f6; color: var(--fg); }
+#tn .pv .card s { display: block; height: .28em; border-radius: .14em; background: var(--fg); opacity: .85; }
+#tn .pv .card s:first-child { width: 45%; background: var(--ac); opacity: 1; }
+#tn .pv .card s:last-child { width: 65%; }
+/* 모서리 — 판 한 귀퉁이만 크게(크기 차이가 보이게) */
+#tn .pv.cr { height: 3.4em; background: #0c0e12; box-shadow: inset 0 0 0 1px #2a2e37; }
+#tn .pv.cr b { left: 22%; top: 28%; right: -30%; bottom: -40%; background: #2a2f39; border: 2px solid #d5dae2; }
+#tn .pv .t-glass { background: rgba(10, 14, 22, var(--a)); border: 1px solid rgba(255, 255, 255, .14); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
+#tn .pv .t-dark { background: rgba(22, 25, 32, var(--a)); border: 1px solid rgba(255, 255, 255, .08); }
+#tn .pv .t-light { background: rgba(255, 255, 255, var(--a)); border: 1px solid rgba(0, 0, 0, .06); --fg: #171a20; }
+#tn .pv .t-line { border: 1px solid rgba(255, 255, 255, .5); }
+#tn .pv .t-bare { border: 1px solid transparent; text-shadow: 0 0 1px rgba(0, 0, 0, .95), 0 0 3px rgba(0, 0, 0, .85), 0 0 8px rgba(0, 0, 0, .7); }
+#tn .pv .t-bare s { box-shadow: 0 1px 3px rgba(0, 0, 0, .6); }
+/* 올리면 · 누르면 — 손가락 커서를 못 쓰니(Lively) 누를 수 있는 곳은 올리면 밝아지고, 누르는 동안 한 번 더 밝아진다. 머리 줄은 잡아 옮기는 곳이라 바탕이 든다 (2026-12-04 고도화) */
+#tn .tn-dots span:hover:not(.on) { box-shadow: 0 0 0 2px #171a20, 0 0 0 4px rgba(255, 255, 255, .35); }
+#tn .tn-sw:hover { filter: brightness(1.15); }
+#tn .tn-it:hover:not(.on) { background: #1e222a; }
+#tn .tn-hd { border-radius: 11px 11px 0 0; }
+#tn .tn-hd:hover, #tn.mv .tn-hd { background: #1c2028; }
+#tn .tn-seg button:active, #tn .tn-tiles button:active, #tn .tn-x:active, #tn .tn-tags > button:active, #tn .tn-pick button:active, #tn .tn-rst button:active { filter: brightness(1.3); }
+/* 자동 배치에서 위젯을 끌면 배치가 '자유 이동'으로 바뀐다 — 그 단추(안 보이면 왼쪽 '배치 · 크기' 줄)가 한 번 반짝인다(글은 늘리지 않는다) (2026-12-04 고도화) */
+#tn .ping { outline: 2px solid var(--ac); outline-offset: 2px; animation: tn-ping .6s ease-out forwards; }
+@keyframes tn-ping { from { outline-color: var(--ac); } to { outline-color: transparent; } }
+/* 더한 위젯 줄에 올리면 나오는 지우기(이름은 그동안만 줄어든다) */
+#tn .tn-it > .ms.x { display: none; place-items: center; width: 1.25em; height: 1.25em; border-radius: .3em; font-size: 1.1em; color: #8b909a; }
+#tn .tn-it:hover > .ms.x, #tn .tn-it:focus-within > .ms.x { display: grid; }
+#tn .tn-it > .ms.x:hover { color: #ff7b7b; background: #2a2025; }
+#tn .tn-row.top { align-items: start; }
+#tn .tn-row.top > label { padding-top: .55em; }
+#tn .tn-seg.wrap button { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+/* 규정 주제 — 넣은 것(채운 칩 · ✕ 로 뺀다) · 주제 추가(점선 칩 — 누르면 아래 상자가 펼쳐진다) · 상자 안: 고를 주제(테두리 칩 · 눌러서 넣는다) · 쳐서 넣는 칸(점선 칩) */
+#tn .tn-tgw { min-width: 0; }
+#tn .tn-tags { display: flex; flex-wrap: wrap; align-items: center; gap: .45em; padding: .15em 0; }
+#tn .tn-tags > .tn-add { display: inline-flex; align-items: center; gap: .15em; padding: 0 .85em 0 .5em; border-style: dashed; border-color: #454b57; }
+#tn .tn-tags > .tn-add > .ms { font-size: 1.2em; }
+#tn .tn-tags > .tn-add.on { border-style: solid; border-color: var(--ac); color: #fff; }
+#tn .tn-tags.pk { margin-top: .3em; padding: .55em; border-radius: .6em; background: #111317; border: 1px solid #262a32; }
+#tn .tn-tags > .tg { display: inline-flex; align-items: center; gap: .15em; height: 2em; padding: 0 .35em 0 .85em; border-radius: 1em; background: #2a2f39; font-size: .93em; white-space: nowrap; }
+#tn .tn-tags > .tg button { display: grid; place-items: center; width: 1.35em; height: 1.35em; border-radius: 50%; font-size: 1.1em; color: #8b909a; }
+#tn .tn-tags > .tg button:hover { color: #fff; background: #3a3f4a; }
+#tn .tn-tags > button { height: 2.15em; padding: 0 .9em; border-radius: 1.1em; border: 1px solid #2c313b; color: #a3a8b2; font-size: .93em; }
+#tn .tn-tags > button:hover { color: #fff; border-color: #4a505c; }
+/* 글 칸 — 꾸미기 주소는 진짜 입력 칸, 바탕화면은 누르면 커서가 깜빡이는 칸(모양은 같게) */
+#tn .tn-in { font: inherit; font-size: .93em; color: #e6e8ec; outline: none; min-width: 0; cursor: text; }
+#tn span.tn-in { display: inline-flex; align-items: center; overflow: hidden; }
+#tn .tn-in > b { font-weight: 400; white-space: pre; }
+#tn .tn-in > em, #tn .tn-in::placeholder { font-style: normal; color: #7d838e; opacity: 1; }
+#tn .tn-in > u { flex: none; width: 1.5px; height: 1.15em; margin-left: 1px; background: #fff; text-decoration: none; animation: tn-caret 1.1s steps(1) infinite; }
+@keyframes tn-caret { 50% { opacity: 0; } }
+#tn .tn-in.tag { width: 6.8em; height: 2em; padding: 0 .85em; border-radius: 1em; border: 1px dashed #454b57; background: transparent; }
+#tn span.tn-in.tag { width: auto; min-width: 6.8em; }
+#tn .tn-in.nm { flex: 1; width: 100%; height: 2.4em; padding: 0 .85em; border-radius: .6em; border: 1px solid #262a32; background: #111317; }
+#tn span.tn-in:hover, #tn input.tn-in:hover { border-color: #5a6170; }
+#tn span.tn-in.on, #tn input.tn-in:focus { border-style: solid; border-color: var(--ac); }
+#tn .tn-nm { display: flex; align-items: center; gap: .45em; min-width: 0; }
+#tn .tn-han { flex: none; display: grid; place-items: center; min-width: 2em; height: 1.9em; border-radius: .45em; background: #262a33; color: #d5d9e0; font-size: .86em; font-weight: 600; }
+#tn .tn-tags > .tn-han { padding: 0; border: 0; color: #d5d9e0; }
+#tn .tn-han:hover { background: #313642; }
+#tn .tn-val { color: #c9cdd5; font-size: .96em; font-variant-numeric: tabular-nums; padding: .42em 0; }
+/* 바탕색 — 어두운 색이 많아 창 바탕과 갈리게 테두리를 두른다 */
+#tn .tn-dots.bgc { gap: .48em; }
+#tn .tn-dots.bgc span:not(.on):not(:hover) { box-shadow: 0 0 0 1px #3d424d; }
+#tn .tn-dots input[type=color] { appearance: none; width: 1.55em; height: 1.55em; padding: 0; border: 0; border-radius: 50%; overflow: hidden; font: inherit; cursor: pointer; background: conic-gradient(#f06a6a, #f2c94c, #5fc66a, #5b9dff, #9b8cff, #f06a6a); }
+#tn .tn-dots input[type=color]::-webkit-color-swatch-wrapper, #tn .tn-dots input[type=color]::-webkit-color-swatch { opacity: 0; }
+/* 모니터 — 실제로 놓인 대로의 그림(강조 = 지금 보는 모니터) + 위젯마다 어느 모니터에. 모니터마다 판을 따로 띄운 PC 에서만 나온다(widgets.js secs) */
+#tn .tn-mons { position: relative; margin: .5em auto 1em; max-width: calc(100% - 1.8em); }
+#tn .tn-mons > * { position: absolute; display: grid; place-items: center; border: 2px solid #171a20; border-radius: .5em; background: #2a2f39; color: #a3a8b2; }
+#tn .tn-mons b { font-size: 1.5em; font-weight: 600; line-height: 1; }
+#tn .tn-mons > .on { background: #1d2129; color: #fff; box-shadow: inset 0 0 0 2px var(--ac); }
+#tn .tn-mons > button:hover { color: #fff; }
+#tn .tn-row.mon { grid-template-columns: 9em minmax(0, 1fr); }
+#tn .tn-row.mon > label { display: flex; align-items: center; gap: .45em; color: #e6e8ec; white-space: nowrap; overflow: hidden; }
+#tn .tn-row.mon > label > .ms { flex: none; font-size: 1.3em; color: #a3a8b2; }
+/* 위젯 추가 · 처음 상태로 */
+#tn .tn-pick { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5em; padding: .3em .9em; }
+#tn .tn-pick button { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: .45em; height: 6.8em; padding-top: .85em; border-radius: .6em; background: #111317; border: 1px solid #262a32; color: #c9cdd5; font-size: .93em; }
+#tn .tn-pick button:hover { border-color: #4a505c; color: #fff; }
+/* 하나 더 놓일 보기 — 이름 아래 줄(한 줄로 이으면 세 칸짜리 단추에 안 들어간다). 보기가 없는 단추(꺼 둔 위젯)와 그림 · 이름 높이가 어긋나지 않게 단추 안은 위에서부터 놓는다 */
+#tn .tn-pick em { font-style: normal; margin-top: -.35em; }
+#tn .tn-pick .ms { font-size: 1.8em; color: var(--ac); }
+#tn .tn-rst { display: flex; justify-content: flex-end; gap: .5em; padding: .7em .9em .2em; margin-top: .6em; border-top: 1px solid #23262d; }
+#tn .tn-rst button { height: 2.4em; padding: 0 1em; border-radius: .6em; background: #1e2128; border: 1px solid #2c313b; color: #d5d9e0; font-size: .96em; }
+#tn .tn-rst button:hover { background: #262a33; }
+#tn .tn-rst button.bad { color: #ff9c9c; border-color: #5a3338; }

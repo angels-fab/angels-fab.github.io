@@ -1,0 +1,337 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>바탕화면 위젯 꾸미기</title>
+<!--
+  바탕화면 위젯 꾸미기 화면(2026-12-02, 시안 v3 docs/mockups/desk-widget-v3.html 을 '이대로 구현'). 손으로 쓴 한 장.
+  포털의 /desk-studio(src/pages/DeskStudio)가 화면 가득 iframe 으로 띄우고, 읽기 · 저장은 그쪽이 한다(로그인이 거기 있다):
+    이 화면 → {desk:'edit-ready'} / 포털 → {desk:'init', pcs:[{id,label,screen,cfg}], data, pc} / 이 화면 → {desk:'save', id, cfg} · {desk:'close'} / 포털 → {desk:'saved', id, ok}
+  왼쪽 = 설정 창(PC 마다 따로 · 바탕화면의 톱니 창과 같은 창 — widgets.js panel, 2026-12-07 사용자 '두 설정 어디서나 비슷한 감각 · 디자인도 통일'), 오른쪽 = 그 PC 화면 크기 그대로의 미리보기(줄여서 보여 줌 · 실제 내 데이터). 위젯은 바탕화면 판과 같은 코드(widgets.js)로 그린다.
+  바꾸면 바로 저장하고, 그 PC 바탕화면은 20초 안에 따라온다. 펼친 칸(P) · 예시 아이콘은 이 화면에서만 쓰는 값이라 저장하지 않는다.
+-->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,300..500,0..1,0&icon_names=add,close,cloud_off,computer,dashboard,delete,description,desktop_windows,drag_indicator,expand_less,folder,open_in_new,palette,public,search,volume_up,wifi&display=block">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="widgets.css">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #0e0f12; color: #e6e8ec; font-family: 'Pretendard Variable', Pretendard, 'Malgun Gothic', sans-serif; -webkit-font-smoothing: antialiased; }
+  body { display: flex; align-items: flex-start; gap: 24px; padding: 24px; overflow: hidden; }
+
+  /* ── 왼쪽: 설정 창(모양은 widgets.css 의 #tn — 바탕화면의 톱니 창과 같다). 여기서는 자리에 붙어 있고, 화면이 낮으면 굴린다(머리 줄의 저장 상태 글은 위에 붙어 있게) ── */
+  #tn { position: relative; flex: none; max-height: 100%; overflow-y: auto; box-shadow: none; }
+  #tn .tn-hd, #tn .tn-hd:hover { position: sticky; top: 0; z-index: 2; background: #171a20; }
+  #tn :focus-visible { outline: 2px solid var(--ac); outline-offset: 2px; }
+  #tn .tn-it:focus-visible { outline-offset: -2px; }
+  #tn .tn-in:focus-visible { outline: none; }
+  .empty { margin: 0; padding: 1.4em 1.05em 1.6em; line-height: 1.6; color: #a3a8b2; }
+
+  /* ── 오른쪽: 바탕화면 미리보기 ── */
+  .tn-mv { display: none; } /* 제목 줄 없는 위젯의 옮기기 단추는 바탕화면에서만 */
+  #stage { flex: 1; min-width: 0; height: 100%; }
+  @media (max-width: 1000px) {
+    body { flex-direction: column; overflow: auto; }
+    #tn { max-width: 100%; overflow: auto; }
+    #stage { flex: none; width: 100%; height: 70vw; }
+  }
+  #fit { position: relative; overflow: hidden; border-radius: 6px; box-shadow: 0 0 0 1px #2c3038; }
+  #desk { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; overflow: hidden; background: #000; }
+  #desk.bg-photo { background: radial-gradient(ellipse 46% 34% at 66% 63%, rgba(255, 196, 128, .62), transparent 72%), linear-gradient(180deg, #121a36 0%, #24407c 36%, #73668f 56%, #e0a06c 66%, #c98660 68%, #2c2a44 68.2%, #14151f 100%); }
+  #desk.bg-photo::before { content: ''; position: absolute; left: 0; right: 0; top: 52%; height: 20%; background: #2a2c4a; clip-path: polygon(0 78%, 9% 46%, 17% 66%, 27% 22%, 36% 60%, 44% 38%, 53% 70%, 62% 30%, 71% 62%, 80% 18%, 90% 58%, 100% 34%, 100% 100%, 0 100%); opacity: .92; }
+  .ico { position: absolute; left: 14px; width: 84px; text-align: center; color: #fff; font-size: 12.5px; line-height: 1.3; text-shadow: 0 1px 3px rgba(0, 0, 0, .8); }
+  .ico span { display: grid; place-items: center; width: 46px; height: 46px; margin: 0 auto 5px; border-radius: 10px; background: rgba(255, 255, 255, .14); }
+  .ico .ms { font-size: 28px; }
+  .taskbar { position: absolute; z-index: 9; left: 0; right: 0; bottom: 0; height: 48px; background: rgba(28, 30, 36, .9); border-top: 1px solid rgba(255, 255, 255, .08); display: flex; align-items: center; justify-content: center; gap: 4px; }
+  .tb-btn { width: 44px; height: 40px; border-radius: 6px; display: grid; place-items: center; color: #fff; }
+  .tb-btn .ms { font-size: 24px; }
+  .win-logo { display: grid; grid-template-columns: 10px 10px; gap: 2px; }
+  .win-logo b { width: 10px; height: 10px; background: #4cc2ff; border-radius: 1px; }
+  .tb-right { position: absolute; right: 14px; top: 0; bottom: 0; display: flex; align-items: center; gap: 14px; color: #fff; }
+  .tb-right .ms { font-size: 19px; }
+  .tb-clock { text-align: right; font-size: 12px; line-height: 1.35; }
+</style>
+</head>
+<body>
+<div id="tn"></div>
+<main id="stage">
+  <div id="fit">
+    <div id="desk" class="dk edit">
+      <div id="icons"></div>
+      <div id="layer"></div>
+      <div class="taskbar">
+        <div class="tb-btn"><div class="win-logo"><b></b><b></b><b></b><b></b></div></div>
+        <div class="tb-btn"><span class="ms">search</span></div>
+        <div class="tb-btn"><span class="ms" style="color:#f5c451">folder</span></div>
+        <div class="tb-btn"><span class="ms" style="color:#8ab4f8">public</span></div>
+        <div class="tb-right"><span class="ms">expand_less</span><span class="ms">wifi</span><span class="ms">volume_up</span><div class="tb-clock" id="clock"></div></div>
+      </div>
+    </div>
+  </div>
+</main>
+<script src="widgets.js"></script>
+<script>
+(function () {
+  'use strict';
+  var D = window.DeskW;
+  var HOST = window.parent !== window ? window.parent : null;
+  var desk = document.getElementById('desk'), layer = document.getElementById('layer'), fitEl = document.getElementById('fit'), stage = document.getElementById('stage'), tn = document.getElementById('tn');
+  /* PCS = 연결된 PC(열쇠)들, ALL[id] = 그 PC 의 꾸민 값, S = 지금 고른 PC 의 값 */
+  var PCS = [], ALL = {}, cur = null, S = null, feed = {}, can = {}, inited = false;
+  /* P = 설정 창 상태(widgets.js panel) + grow 방금 크기를 바꾼 위젯(자리를 먼저 잡는다 — 바탕화면 판과 같게) */
+  var P = { sec: '', ask: false, grow: null }, icons = true, status = '', statusBad = false;
+  var scale = 1, DW = 1920, DH = 1080, mview = '';
+  var dirty = {}, saveT = null, waiting = 0;
+
+  function say(m) { if (HOST) HOST.postMessage(m, location.origin); }
+  function pcOf(id) { return PCS.filter(function (p) { return String(p.id) === String(id); })[0]; }
+  function pcName(p) { return (ALL[p.id] && ALL[p.id].name) || p.label; }
+  function env() { return { W: DW, H: DH, edit: true, mv: true, sel: P.sec, keep: dragging && dragging.rz ? dragging.id : P.grow, portal: '', mon: mon() }; }
+  /* 모니터가 여럿인 PC — 미리보기는 그 가운데 하나(mview · 처음에는 주 모니터). 설정 창 '모니터'의 그림을 누르거나, 다른 모니터의 위젯을 고르면 바뀐다 */
+  function mon() { return S.mons.length > 1 ? { me: mview, list: S.mons, go: true } : null; }
+
+  /* ── 저장 — 바꾸면 0.6초 뒤 그 PC 값만 보낸다 ── */
+  function setStatus(t, bad) { status = t; statusBad = !!bad; var el = tn.querySelector('.tn-st'); if (el) { el.textContent = t; el.classList.toggle('bad', statusBad); } }
+  function touch() { dirty[cur] = true; clearTimeout(saveT); saveT = setTimeout(flush, 600); }
+  /* 저장이 실패하면 그 PC 를 다시 '바뀜'으로 두고 5초 뒤 같은 save 를 다시 보낸다(2026-12-04 고도화) */
+  function retry(id) { dirty[id] = true; clearTimeout(saveT); saveT = setTimeout(flush, 5000); }
+  function flush() {
+    clearTimeout(saveT);
+    Object.keys(dirty).forEach(function (id) {
+      waiting++; setStatus('저장 중…');
+      say({ desk: 'save', id: +id, cfg: D.clone(ALL[id]) });
+    });
+    dirty = {};
+  }
+
+  /* ── 미리보기 ── */
+  function setScreen() {
+    var p = pcOf(cur), sc = p && p.screen, a;
+    if (S.mons.indexOf(mview) < 0) mview = D.monHome(S.mons)[0] || '';
+    a = mon() && D.MON.exec(mview);
+    DW = a ? +a[1] : (sc && sc.w) || 1920; DH = a ? +a[2] : (sc && sc.h) || 1080;
+    desk.style.width = DW + 'px'; desk.style.height = DH + 'px'; fit();
+  }
+  function applyVars() {
+    D.applyVars(desk, S);
+    desk.classList.toggle('bg-photo', S.bg === 'photo');
+    desk.style.backgroundColor = S.bg === 'color' ? S.bgc : S.bg === 'black' ? '#000' : '';
+    document.getElementById('icons').style.display = icons ? '' : 'none';
+  }
+  var rects = [];
+  function renderDesk() { applyVars(); if (S.order.some(function (id) { return S.w[id].on && S.w[id].type === 'meal'; })) feed.meal = D.mealFeed(renderDesk, feed.anon); rects = D.render(layer, S, feed, env()); }
+  function fit() {
+    var r = stage.getBoundingClientRect();
+    scale = Math.max(.1, Math.min(r.width / DW, r.height / DH));
+    fitEl.style.width = DW * scale + 'px'; fitEl.style.height = DH * scale + 'px';
+    desk.style.transform = 'scale(' + scale + ')';
+    /* 줄여 그린 만큼 손잡이 · 선을 키운다(widgets.css --hz) */
+    desk.style.setProperty('--hz', (1 / scale).toFixed(2));
+  }
+
+  /* 끌어 옮기기 — 놓는 자리는 다른 위젯과 겹치지 않는 가장 가까운 곳(DeskW.settle). 격자 이동이면 끄는 동안에도 격자 줄로 뛰어 움직이고, 자동 배치에서 끌면 자유 이동이 된다 */
+  /* 크기는 고른 위젯의 손잡이(가장자리 · 모서리 — 띠는 위젯 안팎으로)에서만 바꾼다. 안 고른 위젯은 누르면 고르고, 끌면 옮긴다(바탕화면 판과 같은 규칙) */
+  var dragging = null, rzo = null;
+  function selEl() { return S && S.w[P.sec] ? layer.querySelector('[data-id="' + P.sec + '"]') : null; }
+  function mark(s, z) {
+    [].forEach.call(layer.querySelectorAll('[data-rz]'), function (k) { if (k !== s || !z) delete k.dataset.rz; });
+    if (z) { s.dataset.rz = z; desk.dataset.rzc = RZC[z]; } else delete desk.dataset.rzc;
+  }
+  function ghost(r) {
+    if (!r) { if (rzo) rzo.hidden = true; return; }
+    if (!rzo) { rzo = document.createElement('div'); rzo.className = 'rzo'; desk.appendChild(rzo); }
+    rzo.hidden = false;
+    rzo.style.left = r.l + 'px'; rzo.style.top = r.t + 'px'; rzo.style.width = Math.max(40, r.r - r.l) + 'px'; rzo.style.height = Math.max(40, r.b - r.t) + 'px';
+  }
+  desk.addEventListener('pointerdown', function (ev) {
+    if (!S) return;
+    var q = at(ev), s = selEl(), w = ev.target.closest('#layer > .w'), z = s && (!w || w === s) ? D.edge(s, q.x, q.y, rzPad(), rzPad()) : '';
+    var el = z ? s : w; if (!el || !S.w[el.dataset.id]) return;
+    var id = el.dataset.id;
+    if (P.sec !== id) { P.sec = id; P.ask = false; P.grow = null; [].forEach.call(layer.children, function (c) { c.classList.toggle('sel', c === el); delete c.dataset.rz; [].forEach.call(c.querySelectorAll(':scope > .hdl'), function (k) { k.remove(); }); }); el.insertAdjacentHTML('beforeend', D.HDL); renderSide(); }
+    dragging = { el: el, id: id, sx: ev.clientX, sy: ev.clientY, x0: el.offsetLeft, y0: el.offsetTop, moved: false };
+    if (z) {
+      dragging.rz = z; dragging.w0 = el.offsetWidth; dragging.h0 = el.offsetHeight; dragging.l0 = el.offsetLeft; dragging.t0 = el.offsetTop; dragging.r0 = el.offsetLeft + el.offsetWidth; dragging.b0 = el.offsetTop + el.offsetHeight;
+      dragging.p0 = {}; S.order.forEach(function (i) { dragging.p0[i] = { x: S.w[i].x, y: S.w[i].y }; });
+    }
+    try { desk.setPointerCapture(ev.pointerId); } catch (e) {}
+  });
+  desk.addEventListener('pointermove', function (ev) {
+    if (!dragging) { if (!S) return; var s = selEl(), q = at(ev), w = ev.target.closest('#layer > .w'); mark(s, s && (!w || w === s) ? D.edge(s, q.x, q.y, rzPad(), rzPad()) : ''); return; }
+    var dx = (ev.clientX - dragging.sx) / scale, dy = (ev.clientY - dragging.sy) / scale;
+    if (dragging.rz) { rzMove(dragging, dx, dy); return; }
+    if (!dragging.moved && Math.abs(dx) + Math.abs(dy) < 4) return;
+    dragging.moved = true; dragging.el.classList.add('drag');
+    var p = S.arr === 'grid' ? to(dragging, ev) : { x: dragging.x0 + dx, y: dragging.y0 + dy };
+    /* 격자 이동은 크기도 놓일 자리의 것으로(widgets.js '칸' — 같은 단계라도 칸에 따라 1px 다르다) */
+    if (p.w) { dragging.el.style.width = p.w + 'px'; dragging.el.style.height = p.h + 'px'; }
+    dragging.el.style.left = p.x + 'px'; dragging.el.style.top = p.y + 'px';
+  });
+  function endDrag(ev) {
+    if (!dragging) return;
+    var g = dragging; dragging = null; g.el.classList.remove('drag'); if (g.moved) P.base = null;
+    if (g.rz) { delete desk.dataset.rzc; ghost(null); if (g.moved) { renderDesk(); renderSide(); touch(); } return; }
+    if (!g.moved) return;
+    var o = S.w[g.id], p = to(g, ev);
+    o.x = p.x; o.y = p.y;
+    if (S.arr !== 'grid') S.arr = 'free';
+    rects = D.layout(layer, S, env()); renderSide(); touch();
+  }
+  function to(g, ev) {
+    var others = [].filter.call(layer.children, function (el) { return el !== g.el; }).map(function (el) { return { x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight }; });
+    /* 줄여 보인 만큼 나눈 값이라 소수가 된다 — 정수로(2026-12-04 고도화) */
+    return D.settle(S.arr === 'grid' ? 'grid' : 'free', Math.round(g.x0 + (ev.clientX - g.sx) / scale), Math.round(g.y0 + (ev.clientY - g.sy) / scale), g.el.offsetWidth, g.el.offsetHeight, DW, DH - D.TASKBAR, others, 0, null, D.cellU(S, S.w[g.id]));
+  }
+  /* 끝 잡고 크기 바꾸기 — 바탕화면 판(index.html rzMove)과 같은 규칙: 가장 가까운 단계로 붙고, 격자 · 자유 이동이면 잡은 반대쪽 가장자리가 그 자리에 */
+  var RZC = { n: 'ns', s: 'ns', e: 'ew', w: 'ew', ne: 'nesw', sw: 'nesw', nw: 'nwse', se: 'nwse' };
+  function at(ev) { var r = layer.getBoundingClientRect(); return { x: (ev.clientX - r.left) / scale, y: (ev.clientY - r.top) / scale }; }
+  function rzPad() { return Math.max(12, 9 / scale); }
+  function rzMove(g, dx, dy) {
+    var o = S.w[g.id];
+    if (!g.moved) { if (Math.abs(dx) + Math.abs(dy) < 4) return; g.moved = true; desk.dataset.rzc = RZC[g.rz]; }
+    var C = D.latIn(S, { l: 0, t: 0, r: DW, b: DH - D.TASKBAR });
+    ghost(D.rzBox(S, o, g.rz, g, dx, dy, C));
+    var n = D.snapSize(S, o, g.rz, g.w0 + (/e/.test(g.rz) ? dx : /w/.test(g.rz) ? -dx : 0), g.h0 + (/s/.test(g.rz) ? dy : /n/.test(g.rz) ? -dy : 0), C);
+    if (n.size === o.size && n.hs === o.hs && layer.querySelector('.rzt')) return;
+    o.size = n.size; if (n.hs !== o.hs) D.setHs(S, g.id, n.hs, rects);
+    /* 자리는 잡기 전 것에서 다시 셈한다 — 키웠다 도로 줄이면 비켜났던 옆 위젯이 제자리로 */
+    Object.keys(g.p0).forEach(function (i) { if (S.w[i]) { S.w[i].x = g.p0[i].x; S.w[i].y = g.p0[i].y; } });
+    if (S.arr === 'free' || S.arr === 'grid') {
+      if (/w/.test(g.rz)) o.x = D.backX(C, g.r0, o.size);
+      if (/n/.test(g.rz)) o.y = D.backY(C, g.b0, o.hs);
+    }
+    renderDesk();
+    var el = layer.querySelector('[data-id="' + g.id + '"]');
+    if (el) { g.el = el; el.dataset.rz = g.rz; el.insertAdjacentHTML('beforeend', '<span class="rzt">' + D.sizeName(o) + '</span>'); }
+  }
+  desk.addEventListener('pointerup', endDrag);
+  desk.addEventListener('pointercancel', endDrag);
+
+  /* ── 왼쪽 설정 창 ── 그리기 · 값 바꾸기는 바탕화면의 톱니 창과 같은 것(widgets.js panel · tune). 여기만의 것 = 진짜 입력 칸 · 키보드로 누르기 · 연결된 PC 고르기 · 가져오기 · 예시 아이콘 */
+  function renderSide() {
+    if (!S) {
+      tn.innerHTML = '<div class="tn-hd"><b>위젯 설정</b><span class="tn-st' + (statusBad ? ' bad' : '') + '">' + D.esc(status) + '</span><button type="button" class="tn-x" data-act="close" aria-label="닫기"><span class="ms">close</span></button></div><p class="empty">'
+        + (inited ? '연결된 PC가 없어요.<br>포털 설정의 바탕화면 위젯에서 이 PC용 위젯을 먼저 받아 주세요.' : '불러오는 중…') + '</p>';
+      return;
+    }
+    /* 통째로 다시 그려도 키보드 초점은 같은 칸에 남게(글 칸은 따로 — 쓰는 동안은 다시 그리지 않는다)(2026-12-04 고도화) */
+    var fa = document.activeElement, fk = fa && tn.contains(fa) && fa.dataset.act ? '[data-act="' + fa.dataset.act + '"]' + ['k', 'v', 'id'].map(function (n) { return fa.dataset[n] != null ? '[data-' + n + '="' + fa.dataset[n] + '"]' : ''; }).join('') : '';
+    var top = tn.scrollTop, pc = pcOf(cur);
+    tn.innerHTML = D.panel(S, P, { W: DW, H: DH, rects: rects, can: can, msg: status, bad: statusBad, screen: pc.screen, label: pc.label, mon: mon(), web: true, pcs: PCS.map(function (p) { return [p.id, pcName(p)]; }), pc: cur, icons: icons });
+    tn.style.setProperty('--ac', S.ac); tn.scrollTop = top;
+    D.panelGrid(tn, DW, S);
+    var n = fk && tn.querySelector(fk); if (n) n.focus({ preventScroll: true });
+  }
+  tn.addEventListener('click', function (ev) {
+    var el = ev.target.closest('[data-act]'); if (!el || el.disabled || el.closest('.dis')) return;
+    var act = el.dataset.act, v = el.dataset.v, r, sc;
+    if (act === 'close') { flush(); say({ desk: 'close' }); return; }
+    if (!S) return;
+    if (act === 'pc') { flush(); cur = v; S = ALL[cur]; P.ask = false; setScreen(); }
+    else if (act === 'icons') icons = !icons;
+    else if (act === 'mview') { mview = v; setScreen(); }
+    else if (act === 'import') {
+      /* 다른 PC 값을 통째로 가져오되 자리는 가까운 모서리 기준으로 옮기고, 전체 크기 · 이름은 이 PC 것을 둔다 */
+      var src = D.clone(ALL[v]), a = pcOf(v).screen || { w: 1920, h: 1080 }, b = pcOf(cur).screen || { w: 1920, h: 1080 };
+      src.order.forEach(function (i) {
+        var w = src.w[i]; delete w.m; if (w.x == null) return;
+        if (w.x > a.w / 2) w.x = b.w - (a.w - w.x);
+        if (w.y > (a.h - D.TASKBAR) / 2) w.y = (b.h - D.TASKBAR) - ((a.h - D.TASKBAR) - w.y);
+      });
+      /* 모두 꺼진 PC 를 가져와도 하나는 켠다 — 바탕화면에서 다시 켤 길이 없다(2026-12-04 고도화) */
+      if (!src.order.some(function (i) { return src.w[i].on; })) src.w[src.order[0]].on = true;
+      src.k = S.k; src.name = S.name; src.mons = S.mons; ALL[cur] = S = src; P.ask = false; touch();
+    } else {
+      sc = P.sec; r = D.tune(S, P, el.dataset, { rects: rects, can: can, mon: mon(), box: { l: 0, t: 0, r: DW, b: DH - D.TASKBAR } }); if (!r) return;
+      ALL[cur] = S = r.S;
+      if (P.sec !== sc) { P.grow = null; if (act === 'sec' && S.w[v] && mon() && !D.onMon(S.w[v], mon())) { mview = D.monOf(S.w[v], S.mons); setScreen(); } }
+      if (r.grow) P.grow = r.grow;
+      if (!r.look) touch();
+    }
+    renderDesk(); renderSide(); D.slideSw(tn, el);
+  });
+  /* 단계 슬라이더(글자 · 전체 크기) — 누르는 순간 그 칸으로, 누른 채 옆으로 움직이면 가까운 칸으로(widgets.js sldStart · sldAt) */
+  var sld = null;
+  function sldGo(ev) {
+    var v = D.sldAt(sld, ev.clientX), r; if (v === sld.v) return;
+    sld.v = v; r = D.tune(S, P, { act: sld.act, v: v }, {}); if (!r) return;
+    ALL[cur] = S = r.S; touch(); renderDesk(); renderSide();
+  }
+  tn.addEventListener('pointerdown', function (ev) { var el = ev.target.closest('.tn-sld'); sld = S && el && !el.closest('.dis') ? D.sldStart(el) : null; if (sld) sldGo(ev); });
+  window.addEventListener('pointermove', function (ev) { if (sld) sldGo(ev); });
+  ['pointerup', 'pointercancel', 'blur'].forEach(function (t) { window.addEventListener(t, function () { sld = null; }, true); });
+  tn.addEventListener('input', function (ev) {
+    var f = ev.target.dataset.f, v = ev.target.value; if (!S || (f !== 'name' && f !== 'bgc')) return;
+    S[f] = v;
+    if (f === 'bgc') applyVars();
+    touch();
+  });
+  tn.addEventListener('keydown', function (ev) {
+    var t = ev.target;
+    /* 단추가 아닌 칸(위젯 줄 · 스위치 · 색 점)은 Enter · Space 를 눌림으로 바꿔 준다(2026-12-04 고도화) */
+    if (t.dataset.act && t.tagName !== 'BUTTON' && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); t.click(); return; }
+    /* 규정 주제 넣기 — Enter(한글 조합 중 Enter 는 건너뜀) */
+    if (!S || t.dataset.f !== 'tag' || ev.key !== 'Enter' || ev.isComposing || ev.keyCode === 229) return;
+    ev.preventDefault();
+    if (D.addTag(S, t.value)) touch();
+    t.value = '';
+    renderDesk(); renderSide();
+    var n = tn.querySelector('[data-f="tag"]'); if (n) n.focus();
+  });
+  /* 이름 · 바탕색을 다 고르면 단추 글자 · 색 점도 맞춘다(쓰는 동안 다시 그리면 글 칸이 풀린다)
+     주제를 쓰고 Enter 없이 다른 곳을 눌러도 넣는다. 누르는 사이 창을 갈아 끼우면 그 누름이 사라지므로 누름이 끝난 뒤 다시 그린다(2026-12-04 고도화) */
+  var down = false, later = false;
+  window.addEventListener('pointerdown', function () { down = true; }, true);
+  window.addEventListener('pointerup', function () { down = false; if (later) { later = false; setTimeout(renderSide, 0); } }, true);
+  tn.addEventListener('change', function (ev) {
+    var t = ev.target, f = t.dataset.f; if (!S || !f || t.disabled) return;
+    if (f === 'tag') { if (D.addTag(S, t.value)) { renderDesk(); touch(); } t.value = ''; }
+    if (down) later = true; else setTimeout(renderSide, 0);
+  });
+
+  /* ── 포털과 주고받기 ── */
+  window.addEventListener('message', function (ev) {
+    if (ev.origin !== location.origin || ev.source !== HOST || !ev.data) return;
+    var m = ev.data;
+    if (m.desk === 'init') {
+      feed = m.data || {}; can = feed.can || {};
+      PCS = (m.pcs || []).map(function (p) { return { id: p.id, label: p.label, screen: p.screen || null }; });
+      ALL = {};
+      (m.pcs || []).forEach(function (p) { ALL[p.id] = D.fix(p.cfg, can); });
+      cur = PCS.length ? (pcOf(m.pc) || PCS[0]).id : null;
+      S = cur != null ? ALL[cur] : null;
+      inited = true; setStatus('');
+      if (S) P.sec = D.listOrder(S).filter(function (i) { return S.w[i].on; })[0];
+      if (S) { setScreen(); renderDesk(); }
+      renderSide();
+    } else if (m.desk === 'saved') {
+      waiting = Math.max(0, waiting - 1);
+      if (!m.ok) { setStatus('저장하지 못했어요', true); if (ALL[m.id]) retry(m.id); } else if (!waiting) setStatus('저장됨');
+    } else if (m.desk === 'error') {
+      inited = true; S = null; renderSide(); setStatus(m.msg || '불러오지 못했어요', true);
+    }
+  });
+
+  /* 바탕화면 아이콘 · 시계(예시) */
+  var now = new Date();
+  function pad(n) { return String(n).padStart(2, '0'); }
+  document.getElementById('icons').innerHTML = [['computer', '내 PC'], ['delete', '휴지통'], ['folder', '문서'], ['public', 'Chrome'], ['description', '한글']].map(function (x, i) {
+    return '<div class="ico" style="top:' + (16 + i * 98) + 'px"><span><i class="ms">' + x[0] + '</i></span>' + x[1] + '</div>';
+  }).join('');
+  document.getElementById('clock').innerHTML = (now.getHours() < 12 ? '오전 ' : '오후 ') + (now.getHours() % 12 || 12) + ':' + pad(now.getMinutes()) + '<br>' + now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate());
+
+  window.addEventListener('resize', fit);
+  window.addEventListener('pagehide', flush);
+  fetch('holidays.json').then(function (r) { return r.ok ? r.json() : null; }).then(function (j) { D.setHolidays(j); if (S) renderDesk(); }).catch(function () {});
+  if (document.fonts) {
+    if (document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', function () { if (S && !dragging) renderDesk(); });
+    document.fonts.load('24px "Material Symbols Rounded"').then(function () { desk.classList.add('icons-ok'); }, function () { desk.classList.add('icons-ok'); });
+  } else desk.classList.add('icons-ok');
+  renderSide();
+  if (HOST) say({ desk: 'edit-ready' });
+  else { inited = true; renderSide(); setStatus('포털 설정의 바탕화면 위젯에서 열어 주세요', true); }
+})();
+</script>
+</body>
+</html>

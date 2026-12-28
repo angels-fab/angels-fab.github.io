@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>명함첩 맞추기 단축어 만들기</title>
+<style>
+:root{color-scheme:light dark;--bg:#fff;--ink:#1b1c1e;--sub:#5d6265;--card:#f3f4f5;--line:#dfe1e3;--act:#fff}
+@media(prefers-color-scheme:dark){:root{--bg:#0b0b0b;--ink:#ececec;--sub:#a3a7aa;--card:#181818;--line:#303030;--act:#262626}}
+*{box-sizing:border-box}body{margin:0 auto;max-width:560px;padding:24px 16px 48px;background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;word-break:keep-all}
+h1{margin:0 0 6px;font-size:22px}h2{margin:0;font-size:16px}p{margin:2px 0 0;color:var(--sub);font-size:14px}ol{list-style:none;margin:20px 0;padding:0;display:grid;gap:10px}
+li{display:flex;gap:12px;padding:14px;border-radius:12px;background:var(--card)}li>div{min-width:0;flex:1}.n{flex:none;width:24px;height:24px;border-radius:50%;background:var(--ink);color:var(--bg);font-size:13px;font-weight:700;display:grid;place-items:center}
+.act{display:block;width:100%;margin-top:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--act);color:inherit;font:inherit;font-size:14px;text-align:left;line-height:1.8}
+button.act{display:flex;justify-content:space-between;cursor:pointer}em{font-style:normal;color:var(--sub);font-size:13px}.act b{padding:2px 7px;border-radius:6px;background:rgba(80,140,255,.2);font-weight:600}.act i{font-style:normal;font-weight:700}u{text-decoration:none;font-weight:700;color:var(--ink)}
+.back{position:sticky;top:0;z-index:1;display:flex;align-items:center;gap:4px;margin:-24px -16px 12px;padding:0 12px;height:48px;background:var(--bg);border-bottom:1px solid var(--line);color:var(--ink);font-size:15px;font-weight:600;text-decoration:none}
+.end{padding:14px;border:1px solid var(--line);border-radius:12px}
+</style></head><body>
+<a class="back" href="../#/cards"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>명함첩</a>
+<h1>아이폰 단축어 만들기</h1><p>처음 한 번만 하면 돼요. 아이폰 버전에 따라 동작 이름이 조금 다를 수 있어요.</p>
+<ol>
+<li><span class="n">1</span><div><h2>새 단축어 만들기</h2><p>단축어 앱에서 오른쪽 위 <u>+</u>를 누르고, 이름을 아래처럼 바꿔 주세요. 포털이 이 이름으로 찾아요.</p><button class="act" data-copy="명함첩 맞추기"><code>명함첩 맞추기</code><em>복사</em></button></div></li>
+<li><span class="n">2</span><div><h2>연락처 찾기</h2><p>동작 추가에서 찾아 넣어요. 필터와 제한은 건드리지 않아요.</p><div class="act">모든 연락처 찾기</div></div></li>
+<li><span class="n">3</span><div><h2>연락처 세부사항 가져오기</h2><p>세부사항을 전화번호로 바꿔요.</p><div class="act"><b>연락처</b>에서 <b>전화번호</b> 가져오기</div></div></li>
+<li><span class="n">4</span><div><h2>텍스트 결합</h2><p>새로운 줄로 결합하도록 두면 돼요.</p><div class="act"><b>전화번호</b>을(를) <b>새로운 줄</b>(으)로 결합</div></div></li>
+<li><span class="n">5</span><div><h2>클립보드에 복사</h2><p>이 동작이 마지막이에요.</p><div class="act"><b>결합된 텍스트</b>을(를) 클립보드에 복사</div></div></li>
+</ol>
+<div class="end"><h2>다 만든 뒤에</h2><p>포털에서 [다 만들었어요]를 누르면 단축어가 바로 실행돼요. 처음에는 연락처를 써도 되는지 물으니 <u>허용</u>해 주세요. 단축어가 끝나면 포털로 돌아와 [결과 넣기]를 누르면 돼요. 번호는 이 휴대폰에서만 비교하고 포털에 올리지 않아요.</p></div>
+<script>document.querySelectorAll('[data-copy]').forEach(function(b){b.onclick=function(){var e=b.querySelector('em');navigator.clipboard.writeText(b.dataset.copy).then(function(){e.textContent='복사했어요'},function(){e.textContent='길게 눌러 복사해 주세요'})}})</script>
+</body></html>
